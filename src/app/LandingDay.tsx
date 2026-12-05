@@ -22,7 +22,10 @@ const W = 320;
 const LEFT = 8;
 const PLOT_W = 304;
 const TOP = 18;
-const BOTTOM = 128;
+// Tall enough to fill the card beside the landing page's text.
+const BOTTOM = 214;
+/** The hours and the off-peak key below the plot. */
+const H = BOTTOM + 32;
 const MAX_W = 7400;
 const CONTRACTED_W = 6900;
 const BASE_W = 170;
@@ -42,7 +45,7 @@ export function LandingDay() {
   return (
     <figure className="landing-day">
       <figcaption className="landing-day-title">{copy.title}</figcaption>
-      <svg viewBox={`0 0 ${W} 160`} role="img" aria-label={copy.label}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={copy.label}>
         {/* Off-peak (daily cycle): 22:00 to 08:00. */}
         <rect
           className="day-offpeak"
@@ -110,8 +113,8 @@ export function LandingDay() {
             {`${hour}h`}
           </text>
         ))}
-        <rect className="day-offpeak day-key" x={LEFT} y={150} width={10} height={8} />
-        <text className="day-hour" x={LEFT + 14} y={157}>
+        <rect className="day-offpeak day-key" x={LEFT} y={BOTTOM + 22} width={10} height={8} />
+        <text className="day-hour" x={LEFT + 14} y={BOTTOM + 29}>
           {copy.offPeak}
         </text>
       </svg>

@@ -5,6 +5,8 @@
  * (providerName), `company` the one behind its sign-in page and accounts
  * (providerCompany).
  */
+import { orList } from './shared';
+
 export const cloudTexts = {
   cloud: {
     title: 'Sincronizar e guardar na tua cloud',
@@ -56,6 +58,13 @@ export const cloudTexts = {
     },
     landingJoin: {
       button: 'Tenho a casa na cloud',
+      introLabel: 'Na cloud:',
+      /** The services offered, e.g. ['OneDrive', 'Dropbox']. */
+      intro: (services: readonly string[]) =>
+        `abre a casa que guardaste ${orList(services.map((service) => `no ${service}`))}, por exemplo a partir de outro aparelho.`,
+      /** Over the services' buttons, once "Tenho a casa na cloud" is pressed. */
+      choose: 'Onde guardaste a casa?',
+      back: '← Voltar',
       /** One button per service, when more than one is offered. */
       from: (service: string) => `Do ${service}`,
       leaving: (company: string) => `A abrir a página da ${company}…`,

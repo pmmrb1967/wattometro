@@ -627,17 +627,38 @@ h3 {
 /* The page before signing in: what the app is for and the demo (as Faturómetro's). */
 .landing-hero {
   display: grid;
-  gap: 32px;
+  /* On a phone: the text, "Como funciona", then the chart. */
+  grid-template-areas: 'copy' 'more' 'day';
+  gap: 16px 32px;
   padding: 8px 0 40px;
+}
+
+.landing-hero-copy {
+  grid-area: copy;
+}
+
+.landing-hero .landing-more {
+  grid-area: more;
+}
+
+.landing-hero .landing-day {
+  grid-area: day;
+  margin-top: 16px;
 }
 
 @media (min-width: 900px) {
   .landing-hero {
     /* The chart keeps its width (as at 960 px); the text takes the rest. */
     grid-template-columns: minmax(0, 1fr) 24.5rem;
+    /* The card ends with the last note; "Como funciona" goes below it. */
+    grid-template-areas: 'copy day' 'more .';
     /* The chart's card as tall as the text beside it: top and bottom aligned. */
     align-items: stretch;
     padding: 24px 0 56px;
+  }
+
+  .landing-hero .landing-day {
+    margin-top: 0;
   }
 }
 
@@ -686,6 +707,21 @@ h3 {
   justify-content: center;
   padding-inline: 16px;
   white-space: nowrap;
+}
+
+/* "Tenho a casa na cloud" pressed: the services and a way back, instead of the actions. */
+.landing-choose {
+  display: grid;
+  gap: 12px;
+}
+
+.landing-choose-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.landing-choose > .link-button {
+  justify-self: start;
 }
 
 /* "Como funciona": a way down the page, not an action. */

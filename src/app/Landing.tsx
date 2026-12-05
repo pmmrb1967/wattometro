@@ -107,57 +107,92 @@ export function Landing({
         <div className="landing-hero-copy">
           <h1 className="landing-title">{copy.title}</h1>
           <p className="landing-lead">{copy.lead}</p>
-          <div className="landing-actions">
-            <button type="button" className="primary" onClick={onDemo}>
-              {t.demo.title}
-            </button>
-            <button type="button" className="secondary" onClick={onLocal}>
-              {t.local.title}
-            </button>
-            {providers.length > 0 && !choosing && (
+          {choosing ? (
+            <div className="landing-choose">
+              <p className="landing-choose-title">{joinTexts.choose}</p>
+              <div className="landing-actions">
+                {providers.map((provider) => (
+                  <button
+                    key={provider}
+                    type="button"
+                    className="secondary"
+                    disabled={leaving !== null}
+                    onClick={() => join(provider)}
+                  >
+                    {leaving === provider
+                      ? joinTexts.leaving(providerCompany(provider))
+                      : joinTexts.from(providerName(provider))}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
-                className="secondary"
+                className="link-button"
                 disabled={leaving !== null}
-                onClick={() => {
-                  const [only] = providers;
-                  if (only !== undefined && providers.length === 1) join(only);
-                  else setChoosing(true);
-                }}
+                onClick={() => setChoosing(false)}
               >
-                {leaving !== null ? joinTexts.leaving(providerCompany(leaving)) : joinTexts.button}
+                {joinTexts.back}
               </button>
-            )}
-            {choosing &&
-              providers.map((provider) => (
+            </div>
+          ) : (
+            <div className="landing-actions">
+              <button type="button" className="primary" onClick={onDemo}>
+                {t.demo.title}
+              </button>
+              <button type="button" className="secondary" onClick={onLocal}>
+                {t.local.title}
+              </button>
+              {providers.length > 0 && (
                 <button
-                  key={provider}
                   type="button"
                   className="secondary"
                   disabled={leaving !== null}
-                  onClick={() => join(provider)}
+                  onClick={() => {
+                    const [only] = providers;
+                    if (only !== undefined && providers.length === 1) join(only);
+                    else setChoosing(true);
+                  }}
                 >
-                  {leaving === provider
-                    ? joinTexts.leaving(providerCompany(provider))
-                    : joinTexts.from(providerName(provider))}
+                  {leaving !== null
+                    ? joinTexts.leaving(providerCompany(leaving))
+                    : joinTexts.button}
                 </button>
-              ))}
-          </div>
+              )}
+            </div>
+          )}
           {failed !== null && (
             <p className="server-banner" role="alert">
               {t.cloud.failed(providerName(failed))}
             </p>
           )}
-          <p className="hint">
-            <strong>{t.demo.introLabel}</strong> {t.demo.intro}
-          </p>
-          <p className="hint">
-            <strong>{t.local.introLabel}</strong> {t.local.intro}
-          </p>
-          <a href="#como-funciona" className="landing-more">
-            {copy.howItWorksLink}
-          </a>
+          {!choosing && (
+            <>
+              <p className="hint">
+                <strong>{t.demo.introLabel}</strong> {t.demo.intro}
+              </p>
+              <p className="hint">
+                <strong>{t.local.introLabel}</strong> {t.local.intro}
+              </p>
+              {providers.length > 0 && (
+                <p className="hint">
+                  <strong>{joinTexts.introLabel}</strong>{' '}
+                  {joinTexts.intro(providers.map(providerName))}
+                </p>
+              )}
+            </>
+          )}
         </div>
+        {/* Scrolls without "#como-funciona" in the address: reopening the app starts at the top. */}
+        <a
+          href="#como-funciona"
+          className="landing-more"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById('como-funciona')?.scrollIntoView({ block: 'start' });
+          }}
+        >
+          {copy.howItWorksLink}
+        </a>
         <LandingDay />
       </section>
 

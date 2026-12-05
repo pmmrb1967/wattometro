@@ -8,6 +8,9 @@ export interface Band {
 }
 
 export const minutes = (count: number) => `${count} ${count === 1 ? 'minuto' : 'minutos'}`;
+/** "a", "a ou b", "a, b ou c". */
+export const orList = (items: readonly string[]) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ou ${items.at(-1)}`;
 /** Monday first, as weekdayOf (src/domain/consumption.ts). */
 export const WEEKDAYS_PLURAL = [
   'segundas-feiras',
