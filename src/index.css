@@ -528,6 +528,11 @@ a {
     max-width: 1200px;
   }
 
+  /* The landing page (no menu): room for the chart and the three buttons in a row. */
+  .content:has(> .landing) {
+    max-width: 1120px;
+  }
+
   /* Início: the meter on the left (first on a phone), the boxes on the right. */
   .home-columns {
     display: grid;
@@ -628,7 +633,8 @@ h3 {
 
 @media (min-width: 900px) {
   .landing-hero {
-    grid-template-columns: 1.25fr 1fr;
+    /* The chart keeps its width (as at 960 px); the text takes the rest. */
+    grid-template-columns: minmax(0, 1fr) 24.5rem;
     /* The chart's card as tall as the text beside it: top and bottom aligned. */
     align-items: stretch;
     padding: 24px 0 56px;
@@ -661,7 +667,7 @@ h3 {
   margin: 0;
 }
 
-/* One under the other, all as wide as the widest (the screen's width on a phone). */
+/* One under the other on a phone; in a row, each as wide as its text, on wider screens. */
 .landing-actions {
   display: grid;
   gap: 8px;
@@ -669,8 +675,8 @@ h3 {
 
 @media (min-width: 560px) {
   .landing-actions {
-    justify-self: start;
-    min-width: 16rem;
+    display: flex;
+    flex-wrap: wrap;
   }
 }
 
