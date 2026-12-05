@@ -629,13 +629,15 @@ h3 {
 @media (min-width: 900px) {
   .landing-hero {
     grid-template-columns: 1.25fr 1fr;
-    align-items: center;
+    /* The chart's card as tall as the text beside it: top and bottom aligned. */
+    align-items: stretch;
     padding: 24px 0 56px;
   }
 }
 
 .landing-hero-copy {
   display: grid;
+  align-content: start;
   gap: 16px;
 }
 
@@ -659,22 +661,37 @@ h3 {
   margin: 0;
 }
 
-/* Side by side, also on a phone. */
+/* One under the other, all as wide as the widest (the screen's width on a phone). */
 .landing-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .landing-actions {
+    justify-self: start;
+    min-width: 16rem;
+  }
 }
 
 .landing-actions > .primary,
 .landing-actions > .secondary {
+  justify-self: stretch;
   justify-content: center;
-  padding-inline: 14px;
+  padding-inline: 16px;
   white-space: nowrap;
+}
+
+/* "Como funciona": a way down the page, not an action. */
+.landing-more {
+  justify-self: start;
+  font-weight: 600;
 }
 
 /* The day's chart: the one picture, a card a little off the page. */
 .landing-day {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 20px 16px 16px;
   border: 1px solid var(--border);
@@ -720,6 +737,8 @@ h3 {
   display: block;
   width: 100%;
   height: auto;
+  /* Centred in the card's spare height; the caption stays at the bottom. */
+  margin-block: auto;
   overflow: visible;
 }
 

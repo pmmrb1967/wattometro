@@ -31,7 +31,7 @@ export const commonTexts = {
     title: 'Quanto pode a tua casa poupar na luz?',
     lead: 'O Wattómetro lê o consumo elétrico da tua casa, de um Shelly no quadro elétrico ou do ficheiro da E-Redes, e transforma-o em conclusões concretas: a potência contratada certa, o tarifário mais barato para o teu consumo, o custo do que fica sempre ligado e a fatura do mês.',
     signIn: 'Entrar',
-    howItWorksLink: 'Como funciona',
+    howItWorksLink: 'Como funciona ↓',
     back: '← Voltar',
     day: {
       title: 'Um dia de consumo de uma casa',
@@ -125,8 +125,8 @@ export const commonTexts = {
   },
   demo: {
     title: 'Ver demonstração',
-    intro:
-      'Vê o que o Wattómetro faz com uma casa fictícia: consumo, custo, potência contratada e qualidade da energia. Os dados são gerados no teu browser; nada é enviado.',
+    introLabel: 'Demonstração:',
+    intro: 'uma casa fictícia, gerada no teu browser. Nada é enviado.',
     banner: 'Demonstração: casa fictícia com dados de exemplo. As alterações perdem-se ao sair.',
     exit: 'Sair da demonstração',
     readOnly: 'Na demonstração isto não se pode mudar.',

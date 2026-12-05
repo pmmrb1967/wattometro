@@ -149,8 +149,9 @@ export const setupTexts = {
   },
   local: {
     title: 'Usar sem conta',
+    introLabel: 'Sem conta:',
     intro:
-      'Só com o ficheiro da E-Redes: a tua casa fica guardada neste browser e não é enviada para o servidor. Não precisas de conta nem de Shelly. Se o browser apagar os dados, perdes-os: guarda uma cópia num ficheiro.',
+      'só com o ficheiro da E-Redes, sem Shelly. A casa fica neste browser; guarda uma cópia num ficheiro.',
     who: 'Neste browser',
     householdName: 'A minha casa',
     banner: {

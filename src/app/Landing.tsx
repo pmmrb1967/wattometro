@@ -142,17 +142,21 @@ export function Landing({
                     : joinTexts.from(providerName(provider))}
                 </button>
               ))}
-            <a href="#como-funciona" className="secondary button-link">
-              {copy.howItWorksLink}
-            </a>
           </div>
           {failed !== null && (
             <p className="server-banner" role="alert">
               {t.cloud.failed(providerName(failed))}
             </p>
           )}
-          <p className="hint">{t.demo.intro}</p>
-          <p className="hint">{t.local.intro}</p>
+          <p className="hint">
+            <strong>{t.demo.introLabel}</strong> {t.demo.intro}
+          </p>
+          <p className="hint">
+            <strong>{t.local.introLabel}</strong> {t.local.intro}
+          </p>
+          <a href="#como-funciona" className="landing-more">
+            {copy.howItWorksLink}
+          </a>
         </div>
         <LandingDay />
       </section>
