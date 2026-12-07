@@ -31,7 +31,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { embedConfig } from './shelly/embed';
-import { parseArgs, scriptKind, SCRIPTS } from './shelly/install-args';
+import { KVS_PREFIX, parseArgs, scriptKind, SCRIPTS } from './shelly/install-args';
 import { parseEnv, shellyRpc } from './shelly/rpc';
 
 const NAME = 'wattometro';
@@ -152,7 +152,7 @@ try {
   const stored = Object.fromEntries(
     await Promise.all(
       keys.map(async (key) => {
-        const value = await rpc('KVS.Get', { key: `${NAME}.${key}` }).then(
+        const value = await rpc('KVS.Get', { key: `${KVS_PREFIX[kind]}${key}` }).then(
           (result) => Value.parse(result).value,
           () => null,
         );
@@ -161,8 +161,16 @@ try {
     ),
   ) as Partial<Record<'url' | 'token' | 'seconds', string | null>>;
   const toWrite = keys.filter((key) => wanted[key] && stored[key] !== wanted[key]);
+  const written: typeof toWrite = [];
   for (const key of toWrite) {
-    await rpc('KVS.Set', { key: `${NAME}.${key}`, value: wanted[key] });
+    // The copy of the script already holds them: a device refusing KVS keeps working.
+    await rpc('KVS.Set', { key: `${KVS_PREFIX[kind]}${key}`, value: wanted[key] }).then(
+      () => written.push(key),
+      (error: unknown) =>
+        console.log(
+          `KVS not written (${error instanceof Error ? error.message : String(error)}); the script uses the copy's values.`,
+        ),
+    );
   }
   if (toWrite.length > 0) {
     // The script reads KVS only when it starts: give it the values now.
@@ -172,7 +180,9 @@ try {
         : `cfg.${key}=${JSON.stringify(wanted[key])};`,
     );
     await rpc('Script.Eval', { id, code: `${assignments.join('')}true` });
-    console.log(`Wrote ${toWrite.join(', ')} to KVS and to the running script.`);
+    console.log(
+      `Gave ${toWrite.join(', ')} to the running script${written.length > 0 ? `; wrote ${written.join(', ')} to KVS` : ''}.`,
+    );
   }
   const missing = (['url', 'token'] as const).filter((key) => !stored[key] && !wanted[key]);
   if (missing.length > 0) {

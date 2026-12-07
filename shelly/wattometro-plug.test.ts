@@ -44,7 +44,7 @@ class FakePlug {
   /** V × I over P: 1 / power factor (above 1 for a motor). */
   apparentRatio = 1 / 1.0025;
   online = true;
-  kvs: Record<string, string> = { 'wattometro.url': URL, 'wattometro.token': TOKEN };
+  kvs: Record<string, string> = { wattometro_url: URL, wattometro_token: TOKEN };
   source = SOURCE;
   requests: Request[] = [];
   logs: string[] = [];
@@ -202,14 +202,14 @@ describe('the plug script', () => {
     // Purely resistive: no non-active power.
     expect(decoded.nonActive.every((q) => q === 0)).toBe(true);
     const sent = JSON.parse(plug.requests[0]!.body) as Record<string, unknown>;
-    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.1.0', m: 'S3PL-30110EU', fw: '2.2.0' });
+    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.1.1', m: 'S3PL-30110EU', fw: '2.2.0' });
     // No boot time: an outage is the panel's Shelly to tell.
     expect(sent.b).toBeUndefined();
     expect(db.prepare('SELECT COUNT(*) AS n FROM outages').get()).toEqual({ n: 0 });
   });
 
   it('sends the minute aggregate only when told so, with its apparent peak', async () => {
-    plug.kvs['wattometro.seconds'] = 'false';
+    plug.kvs.wattometro_seconds = 'false';
     plug.run();
     await plug.advance(10 + 2 * 60 + 10);
     expect(minutes().length).toBeGreaterThanOrEqual(2);

@@ -8,6 +8,15 @@ export const SCRIPTS: Record<ScriptKind, string> = {
   plug: 'wattometro-plug.js',
 };
 
+/**
+ * The KVS keys' prefix: the Plug M Gen3 on firmware 2.2.0 refuses keys with
+ * dots (docs/shelly.md, "Tomadas"); the EM Gen3 on 2.1.0 takes them.
+ */
+export const KVS_PREFIX: Record<ScriptKind, string> = {
+  meter: 'wattometro.',
+  plug: 'wattometro_',
+};
+
 export interface InstallArgs {
   /** The Shelly's address; SHELLY_HOST otherwise. */
   host?: string;

@@ -105,7 +105,7 @@ Fonte: <https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/HTTP>
 Fonte: <https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/KVS>
 
 - Chave até 42 caracteres, valor até 253, até 50 chaves.
-- Chaves usadas: `wattometro.url`, `wattometro.token`, `wattometro.channel` (EM) e `wattometro.seconds` (tomadas).
+- Chaves usadas: `wattometro.url`, `wattometro.token`, `wattometro.channel` (EM) e `wattometro_url`, `wattometro_token`, `wattometro_seconds` (tomadas: o firmware 2.2.0 recusa pontos, ver «Tomadas»).
 - **No EM Gen3 (firmware 2.1.0) o KVS esvazia-se em cada reinício** — medido a 2026-10-25: depois de uma falha de luz, e outra vez com `Shelly.Reboot`, `KVS.GetMany` respondeu `{"items":[],"total":0}`, embora `kvs_rev` em `Sys.GetStatus` se mantivesse (9). O código dos scripts e os agendamentos sobrevivem. Não encontrei este comportamento descrito na documentação nem em relatos públicos; a causa não está confirmada.
 - Consequência: o script 0.3.0 arrancou sem URL nem token e não enviou nada durante 2 h (perdeu 129 minutos, das 21:47 às 23:57 de 2026-10-24). A partir do 0.3.1, `pnpm shelly:install` escreve também o URL e o token na cópia do script que envia para o Shelly (`INSTALLED`, `scripts/shelly/embed.ts`; vazio no repositório), usada quando o KVS não os tem. Verificado com um reinício: voltou a enviar sozinho.
 
@@ -162,7 +162,10 @@ Medido a **2026-12-06** com o aquecedor (210 leituras de 2 em 2 s, `heater-5min.
 
 ### O script das tomadas
 
-`shelly/wattometro-plug.js` (`plug-0.1.0`): a fila, o envio e o acerto do relógio do `wattometro.js`, sem o preenchimento pelo registo interno e sem a hora de arranque (as falhas de luz são do Shelly do quadro). Configuração no KVS: `wattometro.url`, `wattometro.token` e `wattometro.seconds` (`false` envia só o resumo do minuto, com o pico aparente em `sx`). Escolhido pelo utilizador a 2026-12-07: valores ao segundo **só na cozinha** (para reconhecer os aparelhos); o aquecedor envia só o minuto (~47 MB de D1 poupados em 90 dias). O script **nunca liga nem desliga a tomada**.
+`shelly/wattometro-plug.js` (`plug-0.1.1`): a fila, o envio e o acerto do relógio do `wattometro.js`, sem o preenchimento pelo registo interno e sem a hora de arranque (as falhas de luz são do Shelly do quadro). Configuração no KVS: `wattometro_url`, `wattometro_token` e `wattometro_seconds` (`false` envia só o resumo do minuto, com o pico aparente em `sx`).
+
+- ☑ **O firmware 2.2.0 da tomada recusa chaves do KVS com pontos** (2026-12-07): `KVS.Set` com `wattometro.url` responde «keys with dots are not supported!»; `wattometro_url` e `wattometro-url` são aceites. O `plug-0.1.0` lia `wattometro.*` e funcionou na mesma, com o endereço e o token gravados na cópia do script (`INSTALLED`); o `plug-0.1.1` usa `wattometro_*`. A enviar desde 2026-12-07 às 17:19 UTC.
+- ☑ Memória do script na tomada (`Script.GetStatus`, 2026-12-07, primeiros minutos): `mem_used` + `mem_free` ≈ 25,2 KB, como no EM; pico 15,1 KB na cozinha (com os valores ao segundo) e 13,5 KB no aquecedor. O EM Gen3 (2.1.0) aceita os pontos e mantém as suas chaves; se um dia as recusar, `pnpm shelly:install` avisa e continua, porque o script tem os valores na cópia. Escolhido pelo utilizador a 2026-12-07: valores ao segundo **só na cozinha** (para reconhecer os aparelhos); o aquecedor envia só o minuto (~47 MB de D1 poupados em 90 dias). O script **nunca liga nem desliga a tomada**.
 
 `pnpm shelly:install --host <ip> --token-var <VARIÁVEL do .env> [--no-seconds]` escolhe o script pelo aparelho: `em1:0` → `wattometro.js`; `switch:0` com `apower` → `wattometro-plug.js` (`scripts/shelly/install-args.ts`).
 

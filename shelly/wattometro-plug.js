@@ -10,17 +10,19 @@
 // It sends no boot time: an outage is the panel's Shelly to tell (docs/voltage.md).
 // Never switches the plug: that is for a later phase (planning/plan.md).
 //
-// Configuration (KVS, set once; restart the script after changing it):
-//   wattometro.url      https://app.wattometro.workers.dev/v1/ingest
-//   wattometro.token    the device token from Definições → Dispositivos
-//   wattometro.seconds  'false' sends the minute aggregate only (a heater has
+// Configuration (KVS, set once; restart the script after changing it). With an
+// underscore: the Plug M Gen3 on firmware 2.2.0 refuses keys with dots
+// (docs/shelly.md, "Tomadas"):
+//   wattometro_url      https://app.wattometro.workers.dev/v1/ingest
+//   wattometro_token    the device token from Definições → Dispositivos
+//   wattometro_seconds  'false' sends the minute aggregate only (a heater has
 //                       nothing to recognise in its seconds); anything else sends them
 // pnpm shelly:install also writes them into the copy of this script it uploads
 // (INSTALLED, INSTALLED_SECONDS, empty here): used when KVS lacks them.
 //
 // Conservative JavaScript on purpose: the Shelly interpreter is a subset.
 
-let SCRIPT_VERSION = 'plug-0.1.0';
+let SCRIPT_VERSION = 'plug-0.1.1';
 let FORMAT = 1;
 // Sizing as for the EM Gen3 (shelly/wattometro.js): a request needs about
 // SEND_OVERHEAD + SEND_FACTOR × body bytes at its peak.
@@ -311,7 +313,7 @@ function tick() {
 function loadConfig(keys, done) {
   if (keys.length === 0) return done();
   let key = keys[0];
-  Shelly.call('KVS.Get', { key: 'wattometro.' + key }, function (result, errorCode) {
+  Shelly.call('KVS.Get', { key: 'wattometro_' + key }, function (result, errorCode) {
     if (errorCode === 0 && result && result.value !== undefined) cfg[key] = result.value;
     loadConfig(keys.slice(1), done);
   });
@@ -322,7 +324,7 @@ loadConfig(['url', 'token', 'seconds'], function () {
   if (!cfg.token && INSTALLED.token) cfg.token = INSTALLED.token;
   if (cfg.seconds === null && INSTALLED_SECONDS !== null) cfg.seconds = INSTALLED_SECONDS;
   cfg.seconds = cfg.seconds !== false && cfg.seconds !== 'false';
-  if (!cfg.url || !cfg.token) print('wattometro: set wattometro.url and wattometro.token in KVS');
+  if (!cfg.url || !cfg.token) print('wattometro: set wattometro_url and wattometro_token in KVS');
   print('wattometro', SCRIPT_VERSION, 'seconds', cfg.seconds, info.model, info.ver);
   Timer.set(1000, true, tick);
 });
