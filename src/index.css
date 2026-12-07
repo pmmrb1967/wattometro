@@ -2106,6 +2106,25 @@ a.action:hover {
   text-align: right;
 }
 
+/* The cost's note opens leftwards, inside the card, over the lines below
+   (opened in the text it would widen the column). */
+.plug-list .info-tip.inline .info-text,
+.plug-list .info-tip.inline .info-text.open {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: auto;
+  right: 0;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 72px));
+  margin: 0;
+  white-space: normal;
+  text-align: left;
+}
+
+.plug-list .info-tip.inline:has(.info-button[aria-expanded='true']) {
+  display: inline-flex;
+}
+
 /* "Energia: 0,22 €": each amount right after its label, the amounts lined up. */
 .cost-parts {
   display: grid;

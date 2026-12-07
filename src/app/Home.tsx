@@ -298,7 +298,7 @@ function PlugsCard({
                   <span className="hint">{texts.power}</span>
                 </span>
               )}
-              <span>
+              <span className="has-info">
                 {formatKwh(today.energyWh, 2)}
                 {cost !== null && ` · ${formatCents(cost)}`}{' '}
                 <span className="hint">{texts.today}</span>
