@@ -2,6 +2,7 @@
 /** "Agora": the latest minute and today so far, per Shelly channel. Refreshes every minute. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { applianceCostCents } from '../domain/appliance-cost';
 import { SINGLE_PHASE } from '../domain/contracted-power';
 import { electricityCost, energyByPeriod } from '../domain/electricity-cost';
 import { OPTION_PERIODS, tariffOn, type Tariff } from '../domain/tariff';
@@ -255,6 +256,62 @@ function MeterCard({
   );
 }
 
+/**
+ * The plugs and circuits (src/domain/device-role.ts): each one's last minute
+ * and today, priced as an appliance (appliance-cost.ts) against the house's
+ * day, or on its own when no Shelly measures the house.
+ */
+function PlugsCard({
+  plugs,
+  house,
+  now,
+  tariff,
+}: {
+  plugs: readonly Meter[];
+  /** The house's quarter hours today, from its Shelly; null without one. */
+  house: Meter['today']['quarters'] | null;
+  now: number;
+  tariff: Tariff | null | undefined;
+}) {
+  const texts = t.now.plugs;
+  return (
+    <section className="card plugs">
+      <h2>{texts.title}</h2>
+      <p className="hint">{texts.intro}</p>
+      <ul className="plug-list">
+        {plugs.map((plug) => {
+          const silentFor = plug.lastSeenAt === null ? null : now - plug.lastSeenAt;
+          const { latest, today } = plug;
+          const cost = tariff
+            ? applianceCostCents(today.quarters, house ?? today.quarters, tariff)
+            : null;
+          return (
+            <li key={`${plug.deviceId}:${plug.channel}`}>
+              <strong>{plug.deviceName}</strong>
+              {plug.lastSeenAt === null ? (
+                <span className="error">{t.now.neverSeen}</span>
+              ) : silentFor !== null && silentFor > STALE_SECONDS ? (
+                <span className="error">{t.now.stale(Math.floor(silentFor / 60))}</span>
+              ) : (
+                <span>
+                  {latest ? formatPower(latest.powerAvgW) : t.now.nothing}{' '}
+                  <span className="hint">{texts.power}</span>
+                </span>
+              )}
+              <span>
+                {formatKwh(today.energyWh, 2)}
+                {cost !== null && ` · ${formatCents(cost)}`}{' '}
+                <span className="hint">{texts.today}</span>
+                {cost !== null && <InfoTip text={texts.costNote} inline />}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function DatabaseWarning({ database }: { database: Now['database'] }) {
   if (database.sizeBytes === null) return null;
   if (database.sizeBytes < database.limitBytes * WARN_DATABASE_SHARE) return null;
@@ -316,7 +373,11 @@ export function Home() {
     tariffs === undefined || tariffs === null || nowTs === null
       ? undefined
       : tariffOn(tariffs, lisbonDate(nowTs));
-  const several = now !== null && now !== 'unavailable' && now.meters.length > 1;
+  const current = now !== null && now !== 'unavailable' ? now : null;
+  // The house's meters make the house's cards; plugs and circuits have their own.
+  const houseMeters = current?.meters.filter((meter) => meter.role === 'house') ?? [];
+  const plugs = current?.meters.filter((meter) => meter.role !== 'house') ?? [];
+  const several = houseMeters.length > 1;
 
   return (
     <>
@@ -329,19 +390,27 @@ export function Home() {
           {now === 'unavailable' && <p className="error">{t.errors.unavailable}</p>}
           {now !== null && now !== 'unavailable' && (
             <>
-              {now.meters.length === 0 ? (
+              {houseMeters.length === 0 ? (
                 <EredesHomeCard energy={energy} />
               ) : (
-                now.meters.map((meter) => (
+                houseMeters.map((meter) => (
                   <MeterCard
                     key={`${meter.deviceId}:${meter.channel}`}
                     meter={meter}
                     now={now.now}
-                    only={now.meters.length === 1}
-                    typical={now.meters.length === 1 ? typical : null}
+                    only={houseMeters.length === 1}
+                    typical={houseMeters.length === 1 ? typical : null}
                     tariff={todayTariff}
                   />
                 ))
+              )}
+              {plugs.length > 0 && (
+                <PlugsCard
+                  plugs={plugs}
+                  house={houseMeters.length === 1 ? houseMeters[0]!.today.quarters : null}
+                  now={now.now}
+                  tariff={todayTariff}
+                />
               )}
             </>
           )}
@@ -358,8 +427,8 @@ export function Home() {
           <HomeActions energy={energy} />
           <div className="action-group">
             <BillForecastCard energy={energy} />
-            {now !== null && now !== 'unavailable' && now.meters.length === 1 && (
-              <TodayBoxes meter={now.meters[0]!} tariff={todayTariff} />
+            {houseMeters.length === 1 && (
+              <TodayBoxes meter={houseMeters[0]!} tariff={todayTariff} />
             )}
           </div>
         </div>

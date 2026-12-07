@@ -38,6 +38,7 @@ import { t } from '../../src/i18n/pt-PT';
 import { priceWindows } from '../../src/domain/omie';
 import type { Budget } from '../../src/domain/budget';
 import { followsTemperature } from '../../src/domain/installation';
+import { houseDevices, isHouseMeter } from '../../src/domain/device-role';
 import { judgeDay, LOOKBACK_DAYS, type DayTotal } from '../../src/ml/anomalies';
 import { formatCents, formatPricePerKwh, omieToMicro } from '../../src/lib/money';
 import {
@@ -671,11 +672,15 @@ export async function checkAlerts(
   /** The power alerts: each device gets the message of its own choice. */
   const choiceDecisions: [AlertKind, ChoiceDecision, (item: Subscription) => number | null][] = [];
 
-  const devices = (await listDevices(sql, householdId)).filter(
-    (device) => device.revokedAt === null,
-  );
+  const listed = await listDevices(sql, householdId);
+  // Only the house's meters count: a plug says nothing of the contracted power
+  // or of the house's day (src/domain/device-role.ts).
+  const house = (item: { meter: string }) => isHouseMeter(item.meter, listed);
+  const active = listed.filter((device) => device.revokedAt === null);
+  const devices = houseDevices(active);
   if (wants('stale')) {
-    const seen = devices
+    // The house's Shelly; a household with only plugs is told about them.
+    const seen = (devices.length > 0 ? devices : active)
       .filter((device) => device.lastSeenAt !== null)
       .map((device) => ({ name: device.name, lastSeenAt: device.lastSeenAt as number }))
       .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
@@ -773,7 +778,7 @@ export async function checkAlerts(
       const today = lisbonDate(now);
       // The house: the meter with the most energy this month (E-Redes lags, a circuit is less).
       const meters = await energyMeters(sql, householdId, `${today.slice(0, 7)}-01`, today);
-      monthEnergyWh = Math.max(0, ...meters.map((item) => item.energyWh));
+      monthEnergyWh = Math.max(0, ...meters.filter(house).map((item) => item.energyWh));
     }
     decisions.push(['budget', decideBudget(states.budget, budget, monthEnergyWh, now)]);
   }
@@ -785,7 +790,7 @@ export async function checkAlerts(
     if (!follows) {
       const today = lisbonDate(now);
       const from = lisbonDate(startOfLisbonDay(today) - (LOOKBACK_DAYS + 1) * DAY);
-      days = houseDays(await householdDaily(sql, householdId, from, today));
+      days = houseDays((await householdDaily(sql, householdId, from, today)).filter(house));
       // Today, still going, is never whole; drop it in case the minutes say otherwise.
       days = days.filter((day) => day.date < today);
     }

@@ -2087,6 +2087,25 @@ a.action:hover {
   font-weight: 400;
 }
 
+/* Agora: one line per plug or circuit, its name, power now and today. */
+.plug-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px 1em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.plug-list li {
+  display: contents;
+}
+
+.plug-list li > :not(:first-child) {
+  text-align: right;
+}
+
 /* "Energia: 0,22 €": each amount right after its label, the amounts lined up. */
 .cost-parts {
   display: grid;

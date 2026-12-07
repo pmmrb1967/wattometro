@@ -9,9 +9,13 @@
  *   PUT  /v1/quality/zone      {zone: 'A' | 'B' | 'C' | null} → 204
  *   GET  /v1/outages?from&to   → {outages: [{deviceId, bootAt, startAt, excluded}]} (≤ 400 days)
  *   PUT  /v1/outages/:deviceId/:bootAt {excluded} → 204
+ *
+ * Only the house's meters: a plug's voltage is the socket's, after the wiring's
+ * own drop, not the supply's (src/domain/device-role.ts).
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { houseDevices, isHouseDevice, isHouseMeter } from '../../../src/domain/device-role';
 import { listDevices } from '../repo/devices';
 import {
   getQualityZone,
@@ -49,16 +53,12 @@ export function qualityRoutes(
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     const { from, to, low, high } = parsed.data;
     const { householdId } = c.get('user');
+    const devices = await listDevices(config.sql, householdId);
+    const house = (item: { meter: string }) => isHouseMeter(item.meter, devices);
     // One more than the limit, to know whether the list was cut.
-    const outside = await minutesOutside(
-      config.sql,
-      householdId,
-      from,
-      to,
-      low,
-      high,
-      MAX_MINUTES_OUTSIDE + 1,
-    );
+    const outside = (
+      await minutesOutside(config.sql, householdId, from, to, low, high, MAX_MINUTES_OUTSIDE + 1)
+    ).filter(house);
     const found = outside.reduce((sum, meter) => sum + meter.minutes.length, 0);
     let room = MAX_MINUTES_OUTSIDE;
     const kept = outside
@@ -70,11 +70,8 @@ export function qualityRoutes(
       .filter((meter) => meter.minutes.length > 0);
     return c.json({
       zone: await getQualityZone(config.sql, householdId),
-      devices: (await listDevices(config.sql, householdId)).map((d) => ({
-        id: d.id,
-        name: d.name,
-      })),
-      intervals: await listVoltage10m(config.sql, householdId, from, to),
+      devices: houseDevices(devices).map((d) => ({ id: d.id, name: d.name })),
+      intervals: (await listVoltage10m(config.sql, householdId, from, to)).filter(house),
       outside: kept,
       outsideTruncated: found > MAX_MINUTES_OUTSIDE,
     });
@@ -91,7 +88,12 @@ export function qualityRoutes(
     const parsed = rangeQuery(MAX_OUTAGE_DAYS).safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     const { from, to } = parsed.data;
-    return c.json({ outages: await listOutages(config.sql, c.get('user').householdId, from, to) });
+    const { householdId } = c.get('user');
+    const devices = await listDevices(config.sql, householdId);
+    const outages = await listOutages(config.sql, householdId, from, to);
+    return c.json({
+      outages: outages.filter((item) => isHouseDevice(item.deviceId, devices)),
+    });
   });
 
   app.put('/v1/outages/:deviceId/:bootAt', requireUser, async (c) => {

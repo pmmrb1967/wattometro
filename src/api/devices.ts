@@ -4,11 +4,14 @@
  * validated with zod. The Shelly devices and their tokens.
  */
 import { z } from 'zod';
+import { DEVICE_ROLES, type DeviceRole } from '../domain/device-role';
 import { type Failure, failure, send } from './client';
 
 const Device = z.object({
   id: z.string(),
   name: z.string(),
+  // What it measures; a server older than the app knows only the house.
+  role: z.enum(DEVICE_ROLES).default('house'),
   model: z.string().nullable(),
   firmware: z.string().nullable(),
   scriptVersion: z.string().nullable(),
@@ -32,8 +35,9 @@ export async function fetchDevices(): Promise<{ ok: true; devices: Device[] } | 
 /** The token comes only in this response: the server keeps just its hash. */
 export async function createDevice(
   name: string,
+  role: DeviceRole,
 ): Promise<{ ok: true; device: Device; token: string } | Failure> {
-  const response = await send('POST', '/v1/devices', { name });
+  const response = await send('POST', '/v1/devices', { name, role });
   if (response?.ok) {
     const created = z.object({ device: Device, token: z.string() }).parse(await response.json());
     return { ok: true, ...created };
@@ -41,8 +45,12 @@ export async function createDevice(
   return failure(response, [400]);
 }
 
-export async function renameDevice(id: string, name: string): Promise<{ ok: true } | Failure> {
-  const response = await send('PUT', `/v1/devices/${encodeURIComponent(id)}`, { name });
+/** Renames a device and sets what it measures. */
+export async function updateDevice(
+  id: string,
+  change: { name: string; role: DeviceRole },
+): Promise<{ ok: true } | Failure> {
+  const response = await send('PUT', `/v1/devices/${encodeURIComponent(id)}`, change);
   if (response?.ok) return { ok: true };
   return failure(response, [400]);
 }

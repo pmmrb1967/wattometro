@@ -3,8 +3,10 @@
  * The Shelly devices: their tokens, and what they send (ingest.ts).
  *
  *   GET  /v1/devices           → {devices: DeviceView[]} (not revoked)
- *   POST /v1/devices           {name} → 201 {device: DeviceView, token} (the token is never shown again)
- *   PUT    /v1/devices/:id     {name} → 204, renamed (the token stays)
+ *   POST /v1/devices           {name, role?} → 201 {device: DeviceView, token} (the token is never
+ *                              shown again; role 'house' by default: src/domain/device-role.ts)
+ *   PUT    /v1/devices/:id     {name, role?} → 204, renamed, and its role changed when given (the
+ *                              token stays)
  *   DELETE /v1/devices/:id     → 204, the device's token stops working
  *   POST /v1/ingest            Authorization: Bearer <device token>; payload in ingest.ts →
  *                              {stored, duplicates, rejected, now}; 400, 401, 413, 429 (Retry-After)
@@ -16,14 +18,15 @@
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { DEVICE_ROLES } from '../../../src/domain/device-role';
 import { hashDeviceToken, newDeviceToken } from '../auth';
 import { DEFAULT_REQUESTS_PER_MINUTE, ingest, MAX_INGEST_BYTES } from '../ingest';
 import {
   createDevice,
   findActiveDeviceByTokenHash,
   listDevices,
-  renameDevice,
   revokeDevice,
+  updateDevice,
   type Device,
 } from '../repo/devices';
 import { missingMinutes } from '../repo/readings';
@@ -31,7 +34,10 @@ import { epoch, type AppEnv, type RouteContext } from './context';
 
 export const MAX_DEVICE_NAME = 60;
 
-const DeviceBody = z.object({ name: z.string().trim().min(1).max(MAX_DEVICE_NAME) });
+const DeviceBody = z.object({
+  name: z.string().trim().min(1).max(MAX_DEVICE_NAME),
+  role: z.enum(DEVICE_ROLES).optional(),
+});
 
 /** The Shelly keeps "at least 10 days" of minutes (docs/shelly.md, "Registo interno"). */
 export const MAX_MISSING_SPAN = 11 * 86_400;
@@ -48,6 +54,7 @@ const MissingQuery = z
 const deviceView = (device: Device) => ({
   id: device.id,
   name: device.name,
+  role: device.role,
   model: device.model,
   firmware: device.firmware,
   scriptVersion: device.scriptVersion,
@@ -75,6 +82,7 @@ export function devicesRoutes(
       {
         householdId: c.get('user').householdId,
         name: parsed.data.name,
+        role: parsed.data.role,
         tokenHash: await hashDeviceToken(token),
       },
       now(),
@@ -85,7 +93,7 @@ export function devicesRoutes(
   app.put('/v1/devices/:id', requireUser, async (c) => {
     const parsed = await body(c, DeviceBody);
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
-    await renameDevice(config.sql, c.get('user').householdId, c.req.param('id'), parsed.data.name);
+    await updateDevice(config.sql, c.get('user').householdId, c.req.param('id'), parsed.data);
     return c.body(null, 204);
   });
 

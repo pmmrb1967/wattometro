@@ -4,6 +4,7 @@
  * validated with zod. The server's health and the last minute of each meter (the home page).
  */
 import { z } from 'zod';
+import { DEVICE_ROLES } from '../domain/device-role';
 import { type Failure, failure, send } from './client';
 
 const Health = z.object({
@@ -33,6 +34,7 @@ const Now = z.object({
     z.object({
       deviceId: z.string(),
       deviceName: z.string(),
+      role: z.enum(DEVICE_ROLES).default('house'),
       channel: z.number().int(),
       lastSeenAt: z.number().int().nullable(),
       latest: Minute.nullable(),

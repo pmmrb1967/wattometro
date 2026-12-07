@@ -33,7 +33,7 @@ import {
   type Now,
 } from './api';
 import { loadQuarters, type Quarter } from './energy-cache';
-import { busiestMeter, HOUSE_METER } from './meters';
+import { busiestMeter, HOUSE_METER, houseMeters } from './meters';
 import { useSession } from './session';
 
 const YEAR = 365 * 86_400;
@@ -92,13 +92,19 @@ const meterOf = (item: Now['meters'][number]) => `${item.deviceId}:${item.channe
 
 /**
  * The Shelly that measures the house: the one with most days; before its first
- * whole day, the one with most minutes today.
+ * whole day, the one with most minutes today. Never a plug or a circuit.
  */
-function mainShelly(meters: readonly EnergyMeter[], now: Now | null): string | null {
-  const measured = busiestMeter(meters.filter((item) => item.meter !== 'eredes'));
+function mainShelly(
+  meters: readonly EnergyMeter[],
+  now: Now | null,
+  devices: readonly Device[],
+): string | null {
+  const measured = busiestMeter(
+    houseMeters(meters, devices).filter((item) => item.meter !== 'eredes'),
+  );
   if (measured) return measured;
   const today = [...(now?.meters ?? [])]
-    .filter((item) => item.today.minutes > 0)
+    .filter((item) => item.role === 'house' && item.today.minutes > 0)
     .sort((a, b) => b.today.minutes - a.today.minutes)[0];
   return today ? meterOf(today) : null;
 }
@@ -144,20 +150,25 @@ export function useHouseholdEnergy(): HouseholdEnergy {
       if (tariffList.ok) setTariffs(tariffList.tariffs);
       else setTariffsFailed(true);
       setMeters(energy.meters);
-      if (deviceList.ok) setDevices(deviceList.devices);
+      const listed = deviceList.ok ? deviceList.devices : [];
+      setDevices(listed);
       // Without /v1/now there is no today, nor a Shelly before its first whole day.
       const current = nowOutcome.ok ? nowOutcome.now : null;
       setNow(current);
       const hasEredes = energy.meters.some((item) => item.meter === 'eredes');
-      const shelly = mainShelly(energy.meters, current);
-      setMeter(hasEredes && shelly ? HOUSE_METER : (busiestMeter(energy.meters) ?? shelly));
+      const shelly = mainShelly(energy.meters, current, listed);
+      setMeter(
+        hasEredes && shelly
+          ? HOUSE_METER
+          : (busiestMeter(houseMeters(energy.meters, listed)) ?? shelly),
+      );
     });
     return () => {
       active = false;
     };
   }, [window, signOut]);
 
-  const shelly = meters ? mainShelly(meters, now) : null;
+  const shelly = meters ? mainShelly(meters, now, devices) : null;
   /** Meters with whole days in the window; a Shelly started today has only `today`. */
   const withDays = meters?.map((item) => item.meter).join(',') ?? '';
 
@@ -208,10 +219,13 @@ export function useHouseholdEnergy(): HouseholdEnergy {
   }, [me.householdId, meter, shelly, withDays, window, signOut]);
 
   const listed = meters?.map((item) => item.meter) ?? [];
+  const house = houseMeters(meters ?? [], devices).map((item) => item.meter);
+  // The house's meters first, then the plugs and circuits, each on its own.
   const choices = [
     ...(shelly && listed.includes('eredes') ? [HOUSE_METER] : []),
-    ...listed,
+    ...house,
     ...(shelly && !listed.includes(shelly) ? [shelly] : []),
+    ...listed.filter((item) => !house.includes(item)),
   ];
   const todayMeter = meter === HOUSE_METER ? shelly : meter === 'eredes' ? null : meter;
   const todayOf = now?.meters.find((item) => meterOf(item) === todayMeter);

@@ -120,6 +120,29 @@ describe('GET /v1/power', () => {
   });
 });
 
+describe('GET /v1/power with a plug', () => {
+  it('leaves out the meters that are not the house', async () => {
+    const household = households[0]!;
+    const plug = await createDevice(
+      sql,
+      { householdId: household.id, name: 'Tomada', role: 'appliance', tokenHash: 'p'.repeat(64) },
+      0,
+    );
+    await minute(0, START, 3000, 3200);
+    const plugMinute = { ...households[0]!, deviceId: plug.id };
+    households.push(plugMinute);
+    await minute(households.length - 1, START + 60, 1500, 1500);
+    const body = (await (
+      await get(await signIn(), `/v1/power?from=${START}&to=${NOW}`)
+    ).json()) as {
+      meters: { meter: string }[];
+      days: { meter: string }[];
+    };
+    expect(body.meters.map((item) => item.meter)).toEqual([`${household.deviceId}:0`]);
+    expect(body.days.map((item) => item.meter)).toEqual([`${household.deviceId}:0`]);
+  });
+});
+
 describe('the rolled-up stretch', () => {
   it('splits a range into minutes, quarter hours and whole Lisbon days', () => {
     const from = startOfLisbonDay('2026-07-10') + 130; // 00:02:10 on 10/7

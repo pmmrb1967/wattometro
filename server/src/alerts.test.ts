@@ -438,6 +438,50 @@ describe('a Cron run', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('looks only at the house: a busy plug neither hides a quiet Shelly nor makes a peak', async () => {
+    await subscribe();
+    seen(NOW - 20 * 60);
+    const plug = await createDevice(
+      sql,
+      { householdId: household, name: 'Tomada', role: 'appliance', tokenHash: 'p' },
+      NOW - 86_400,
+    );
+    db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').run(NOW - 30, plug.id);
+    await sql.batch(
+      minuteStatements(
+        { id: plug.id, householdId: household },
+        {
+          ts: NOW - 15 * 60,
+          channel: 0,
+          samples: 60,
+          energyWh: 50,
+          powerAvgW: 3000,
+          powerMinW: 3000,
+          powerMaxW: 9000,
+          voltageMinDv: 2300,
+          voltageAvgDv: 2310,
+          voltageMaxDv: 2320,
+          pfAvgPct: 100,
+          apparentMaxVa: 9000,
+          seconds: null,
+        },
+      ),
+    );
+    await checkAlerts(sql, household, NOW, {
+      vapid: await vapid(),
+      rowsReadLimit: 5_000_000,
+      fetcher,
+    });
+    // Only the quiet Shelly: the plug's 9 kVA is not the house's.
+    expect(sent).toHaveLength(1);
+    const states = db.prepare('SELECT kind, active FROM alert_state ORDER BY kind').all() as {
+      kind: string;
+      active: number;
+    }[];
+    expect(states.find((item) => item.kind === 'stale')?.active).toBe(1);
+    expect(states.find((item) => item.kind === 'power')?.active ?? 0).toBe(0);
+  });
+
   it('sends only the alerts a device chose', async () => {
     await subscribe({ power: true });
     seen(NOW - 20 * 60);

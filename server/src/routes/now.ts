@@ -2,7 +2,7 @@
 /**
  * The last minute and today so far, for the home page.
  *
- *   GET  /v1/now               → {now, dayStart, meters: [{deviceId, deviceName, channel, lastSeenAt,
+ *   GET  /v1/now               → {now, dayStart, meters: [{deviceId, deviceName, role, channel, lastSeenAt,
  *                              latest: minute | null, today: {minutes, energyWh, powerMaxW,
  *                              quarters: [{ts, energyWh}]}}], database: {sizeBytes, limitBytes,
  *                              rowsReadToday, rowsReadLimit}}
@@ -64,6 +64,7 @@ export function nowRoutes(app: Hono<AppEnv>, { config, now, requireUser }: Route
         meters.push({
           deviceId: device.id,
           deviceName: device.name,
+          role: device.role,
           channel,
           lastSeenAt: device.lastSeenAt,
           latest: await latestMinute(config.sql, householdId, device.id, channel),

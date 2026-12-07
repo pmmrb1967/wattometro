@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { t } from '../i18n/pt-PT';
 import { formatLisbonDateTime } from '../lib/time';
-import { createDevice, fetchDevices, renameDevice, revokeDevice, type Device } from './api';
+import { DEVICE_ROLES, type DeviceRole } from '../domain/device-role';
+import { createDevice, fetchDevices, revokeDevice, updateDevice, type Device } from './api';
 import { SOURCE_URL } from './build-info';
 import { failureText, useSession } from './session';
 import { StatusLine, type Status } from './StatusLine';
@@ -30,6 +31,28 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
+function RoleSelect({ value }: { value?: DeviceRole }) {
+  return (
+    <label>
+      {texts.role}
+      <select name="role" defaultValue={value ?? 'house'}>
+        {DEVICE_ROLES.map((role) => (
+          <option key={role} value={role}>
+            {texts.roles[role]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The form's name and role. */
+function readDevice(form: HTMLFormElement): { name: string; role: DeviceRole } {
+  const data = new FormData(form);
+  const role = DEVICE_ROLES.find((item) => item === data.get('role')) ?? 'house';
+  return { name: String(data.get('name')).trim(), role };
+}
+
 function DeviceItem({
   device,
   onRemove,
@@ -37,17 +60,17 @@ function DeviceItem({
 }: {
   device: Device;
   onRemove: () => void;
-  /** Resolves to an error text, or null once renamed. */
-  onRename: (name: string) => Promise<string | null>;
+  /** Resolves to an error text, or null once saved. */
+  onRename: (change: { name: string; role: DeviceRole }) => Promise<string | null>;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('name')).trim();
+    const change = readDevice(event.currentTarget);
     setStatus({ kind: 'busy' });
-    const error = await onRename(name);
+    const error = await onRename(change);
     if (error === null) {
       setStatus({ kind: 'idle' });
       setRenaming(false);
@@ -64,6 +87,8 @@ function DeviceItem({
             {texts.name}
             <input name="name" defaultValue={device.name} maxLength={60} required autoFocus />
           </label>
+          <RoleSelect value={device.role} />
+          <p className="hint">{texts.roleHint}</p>
           <StatusLine status={status} />
           <div className="actions">
             <button type="submit" className="primary" disabled={status.kind === 'busy'}>
@@ -81,7 +106,8 @@ function DeviceItem({
   return (
     <li className="device">
       <div>
-        <strong>{device.name}</strong>
+        <strong>{device.name}</strong>{' '}
+        <span className="hint">· {texts.roleShort[device.role]}</span>
         <p className="hint">
           {device.lastSeenAt === null
             ? texts.neverSeen
@@ -130,9 +156,9 @@ export function DevicesSection() {
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const name = String(new FormData(form).get('name')).trim();
+    const { name, role } = readDevice(form);
     setStatus({ kind: 'busy' });
-    const outcome = await createDevice(name);
+    const outcome = await createDevice(name, role);
     if (!outcome.ok) return fail(failureText(outcome, texts.invalid));
     form.reset();
     setStatus({ kind: 'idle' });
@@ -140,14 +166,17 @@ export function DevicesSection() {
     setCreated({ name: outcome.device.name, token: outcome.token });
   }
 
-  async function rename(device: Device, name: string): Promise<string | null> {
-    const outcome = await renameDevice(device.id, name);
+  async function rename(
+    device: Device,
+    change: { name: string; role: DeviceRole },
+  ): Promise<string | null> {
+    const outcome = await updateDevice(device.id, change);
     if (!outcome.ok) {
       const text = failureText(outcome, texts.invalid);
       if (text === null) signOut();
       return text ?? '';
     }
-    setDevices((list) => (list ?? []).map((d) => (d.id === device.id ? { ...d, name } : d)));
+    setDevices((list) => (list ?? []).map((d) => (d.id === device.id ? { ...d, ...change } : d)));
     return null;
   }
 
@@ -177,7 +206,7 @@ export function DevicesSection() {
               key={device.id}
               device={device}
               onRemove={() => void remove(device)}
-              onRename={(name) => rename(device, name)}
+              onRename={(change) => rename(device, change)}
             />
           ))}
         </ul>
@@ -203,6 +232,8 @@ export function DevicesSection() {
           {texts.name}
           <input name="name" placeholder={texts.namePlaceholder} maxLength={60} required />
         </label>
+        <RoleSelect />
+        <p className="hint">{texts.roleHint}</p>
         <StatusLine status={status} />
         <button type="submit" className="primary" disabled={status.kind === 'busy'}>
           {status.kind === 'busy' ? texts.adding : texts.add}

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { DeviceRole } from '../../../src/domain/device-role';
 import type { Sql, Statement } from '../db';
 
 export interface Device {
   id: string;
   householdId: string;
   name: string;
+  /** What it measures (src/domain/device-role.ts). */
+  role: DeviceRole;
   model: string | null;
   firmware: string | null;
   scriptVersion: string | null;
@@ -23,6 +26,7 @@ export interface IngestDevice extends Device {
 export interface NewDevice {
   householdId: string;
   name: string;
+  role?: DeviceRole;
   model?: string;
   /** SHA-256 of the token (hex); see auth.ts. */
   tokenHash: string;
@@ -32,6 +36,7 @@ interface DeviceRow {
   id: string;
   household_id: string;
   name: string;
+  role: DeviceRole;
   model: string | null;
   firmware: string | null;
   script_version: string | null;
@@ -47,12 +52,13 @@ interface IngestDeviceRow extends DeviceRow {
 
 /** Never selects token_hash: it is only compared inside SQL. */
 const COLUMNS =
-  'id, household_id, name, model, firmware, script_version, created_at, last_seen_at, revoked_at';
+  'id, household_id, name, role, model, firmware, script_version, created_at, last_seen_at, revoked_at';
 
 const fromRow = (row: DeviceRow): Device => ({
   id: row.id,
   householdId: row.household_id,
   name: row.name,
+  role: row.role,
   model: row.model,
   firmware: row.firmware,
   scriptVersion: row.script_version,
@@ -64,10 +70,11 @@ const fromRow = (row: DeviceRow): Device => ({
 export async function createDevice(sql: Sql, device: NewDevice, now: number): Promise<Device> {
   const id = crypto.randomUUID();
   await sql.run(
-    'INSERT INTO devices (id, household_id, name, model, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO devices (id, household_id, name, role, model, token_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id,
     device.householdId,
     device.name,
+    device.role ?? 'house',
     device.model ?? null,
     device.tokenHash,
     now,
@@ -76,6 +83,7 @@ export async function createDevice(sql: Sql, device: NewDevice, now: number): Pr
     id,
     householdId: device.householdId,
     name: device.name,
+    role: device.role ?? 'house',
     model: device.model ?? null,
     firmware: null,
     scriptVersion: null,
@@ -131,16 +139,21 @@ export function deviceSeenStatement(deviceId: string, report: DeviceReport): Sta
   };
 }
 
-/** Scoped by household, so one household can never rename another's device. */
-export async function renameDevice(
+/**
+ * Renames a device and, when given, changes what it measures. Scoped by
+ * household, so one household can never change another's device.
+ */
+export async function updateDevice(
   sql: Sql,
   householdId: string,
   deviceId: string,
-  name: string,
+  change: { name: string; role?: DeviceRole },
 ): Promise<void> {
   await sql.run(
-    'UPDATE devices SET name = ? WHERE id = ? AND household_id = ? AND revoked_at IS NULL',
-    name,
+    `UPDATE devices SET name = ?, role = COALESCE(?, role)
+     WHERE id = ? AND household_id = ? AND revoked_at IS NULL`,
+    change.name,
+    change.role ?? null,
     deviceId,
     householdId,
   );

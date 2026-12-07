@@ -106,6 +106,7 @@ describe('GET /v1/now', () => {
         {
           deviceId: quadro,
           deviceName: 'Quadro',
+          role: 'house',
           channel: 0,
           lastSeenAt: NOW,
           latest: {
@@ -141,6 +142,7 @@ describe('GET /v1/now', () => {
         }),
         expect.objectContaining({
           deviceName: 'Garagem',
+          role: 'house',
           channel: 0,
           lastSeenAt: null,
           latest: null,

@@ -4,7 +4,8 @@
  *
  *   GET  /v1/power?from&to     → {devices: [{id, name}], meters: [MeterPower & {top: QuarterPeak[]}],
  *                              days: DayPeak[], eredes: {quarters, maxEnergyWh}} (repo/power.ts;
- *                              ≤ 366 days)
+ *                              ≤ 366 days); only the house's meters: a circuit or a plug says
+ *                              nothing of the contracted power (src/domain/device-role.ts)
  *   GET  /v1/power/peaks?meter&from&to&threshold → application/octet-stream, the minutes of
  *                              meter 'device:channel' above threshold (VA, else W) as records
  *                              (repo/power.ts; ≤ 366 days); X-Truncated: 1 when there were more
@@ -16,6 +17,7 @@
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { isHouseMeter } from '../../../src/domain/device-role';
 import { listDevices } from '../repo/devices';
 import { secondsRecords } from '../repo/seconds';
 import { getState } from '../repo/rollups';
@@ -63,8 +65,10 @@ export function powerRoutes(app: Hono<AppEnv>, { config, requireUser }: RouteCon
       to,
       await getState(config.sql, STATE.rolledUpUntil(householdId)),
     );
+    const devices = await listDevices(config.sql, householdId);
+    const house = (item: { meter: string }) => isHouseMeter(item.meter, devices);
     const meters = [];
-    for (const meter of await powerByMeter(config.sql, householdId, range)) {
+    for (const meter of (await powerByMeter(config.sql, householdId, range)).filter(house)) {
       const [deviceId = '', channel] = meter.meter.split(':');
       const top = await topQuarters(
         config.sql,
@@ -77,12 +81,9 @@ export function powerRoutes(app: Hono<AppEnv>, { config, requireUser }: RouteCon
       meters.push({ ...meter, top });
     }
     return c.json({
-      devices: (await listDevices(config.sql, householdId)).map((d) => ({
-        id: d.id,
-        name: d.name,
-      })),
+      devices: devices.map((d) => ({ id: d.id, name: d.name })),
       meters,
-      days: await dayPeaks(config.sql, householdId, range),
+      days: (await dayPeaks(config.sql, householdId, range)).filter(house),
       // Only used without a Shelly ("Potência" from the E-Redes file): not read otherwise.
       eredes:
         meters.length > 0

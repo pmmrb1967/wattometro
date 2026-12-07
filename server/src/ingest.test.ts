@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DatabaseSync } from 'node:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { decodeSeconds } from '../../src/lib/readings-1s';
 import { memorySql } from '../test/sqlite';
@@ -127,6 +129,7 @@ describe('devices', () => {
         {
           id: device.id,
           name: 'Quadro',
+          role: 'house',
           model: null,
           firmware: null,
           scriptVersion: null,
@@ -179,14 +182,61 @@ describe('devices', () => {
     );
   });
 
+  it('says what a device measures, and changes it with the name', async () => {
+    const cookie = await signIn();
+    const created = await asUser(cookie, 'POST', '/v1/devices', {
+      name: 'Tomada',
+      role: 'appliance',
+    });
+    expect(created.status).toBe(201);
+    const { device } = (await created.json()) as { device: { id: string; role: string } };
+    expect(device.role).toBe('appliance');
+    expect(
+      (await asUser(cookie, 'POST', '/v1/devices', { name: 'X', role: 'garage' })).status,
+    ).toBe(400);
+    // The name alone keeps the role; with a role, both change.
+    await asUser(cookie, 'PUT', `/v1/devices/${device.id}`, { name: 'Aquecedor' });
+    const roles = async () =>
+      (
+        (await (await asUser(cookie, 'GET', '/v1/devices')).json()) as {
+          devices: { name: string; role: string }[];
+        }
+      ).devices.map((d) => [d.name, d.role]);
+    expect(await roles()).toEqual([['Aquecedor', 'appliance']]);
+    await asUser(cookie, 'PUT', `/v1/devices/${device.id}`, { name: 'Forno', role: 'circuit' });
+    expect(await roles()).toEqual([['Forno', 'circuit']]);
+  });
+
   it('keeps households apart', async () => {
     const { device, token } = await register(await signIn());
     const other = await signIn('rui@example.pt');
     expect(await (await asUser(other, 'GET', '/v1/devices')).json()).toEqual({ devices: [] });
     await asUser(other, 'DELETE', `/v1/devices/${device.id}`);
-    await asUser(other, 'PUT', `/v1/devices/${device.id}`, { name: 'Outro' });
-    expect(db.prepare('SELECT name FROM devices').get()).toEqual({ name: 'Quadro' });
+    await asUser(other, 'PUT', `/v1/devices/${device.id}`, { name: 'Outro', role: 'appliance' });
+    expect(db.prepare('SELECT name, role FROM devices').get()).toEqual({
+      name: 'Quadro',
+      role: 'house',
+    });
     expect((await send(token, payload([minute(MINUTE)]))).status).toBe(200);
+  });
+});
+
+describe('migration 0035', () => {
+  it('makes every device the house, and takes only the known roles', () => {
+    const memory = new DatabaseSync(':memory:');
+    const folder = join(__dirname, '..', 'migrations');
+    const files = readdirSync(folder)
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    const run = (name: string) => memory.exec(readFileSync(join(folder, name), 'utf8'));
+    for (const name of files.filter((name) => name < '0035')) run(name);
+    memory.exec(`INSERT INTO households (id, name, created_at) VALUES ('h', 'Casa', 0);
+      INSERT INTO devices (id, household_id, name, token_hash, created_at)
+        VALUES ('d', 'h', 'Quadro', 'x', 0);`);
+    run(files.find((name) => name.startsWith('0035')) as string);
+    expect(memory.prepare('SELECT role FROM devices').get()).toEqual({ role: 'house' });
+    memory.exec(`UPDATE devices SET role = 'appliance'`);
+    expect(() => memory.exec(`UPDATE devices SET role = 'garage'`)).toThrow();
   });
 });
 

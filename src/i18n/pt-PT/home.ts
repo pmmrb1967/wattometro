@@ -28,6 +28,14 @@ export const homeTexts = {
     costNote:
       'Estimativa: a energia de hoje pelos preços do teu tarifário, mais a parte de um dia da potência contratada e das taxas.',
     noTariff: 'Para veres quanto custa, indica o teu tarifário em Definições.',
+    plugs: {
+      title: 'Tomadas e circuitos',
+      intro: 'Medidos à parte: já fazem parte do consumo da casa.',
+      power: 'agora',
+      today: 'hoje',
+      costNote:
+        'O que a energia de hoje deste aparelho acrescentou à fatura, com o teu tarifário: energia, taxas por kWh e IVA. A potência contratada paga-se na mesma.',
+    },
     databaseNear: (used: number, limit: number) =>
       `A base de dados está a ${used} MB de ${limit} MB. É preciso libertar espaço em breve.`,
   },

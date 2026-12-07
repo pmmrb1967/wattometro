@@ -335,12 +335,26 @@ export const settingsTexts = {
     },
     devices: {
       title: 'Dispositivos',
-      intro: 'O Shelly do quadro envia as medições para aqui. Cada Shelly tem o seu token.',
+      intro:
+        'O Shelly do quadro e as tomadas Shelly enviam as medições para aqui. Cada Shelly tem o seu token.',
       none: 'Ainda não há dispositivos.',
       lastSeen: (when: string) => `Último envio: ${when}`,
       neverSeen: 'Ainda não enviou dados.',
       details: (model: string, script: string) => `${model} · script ${script}`,
-      rename: 'Mudar o nome',
+      rename: 'Editar',
+      role: 'O que mede',
+      roles: {
+        house: 'A casa inteira (no quadro)',
+        circuit: 'Um circuito do quadro',
+        appliance: 'Uma tomada (um ou mais aparelhos)',
+      },
+      roleShort: {
+        house: 'Casa inteira',
+        circuit: 'Circuito',
+        appliance: 'Tomada',
+      },
+      roleHint:
+        'Só a casa inteira conta para o consumo da casa, a potência contratada, a qualidade da tensão e os avisos. Os circuitos e as tomadas aparecem à parte.',
       save: 'Guardar',
       cancel: 'Cancelar',
       remove: 'Remover',

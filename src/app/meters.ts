@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { houseDevices, isHouseMeter } from '../domain/device-role';
 import { t } from '../i18n/pt-PT';
 import type { Device, EnergyMeter } from './api';
 
@@ -8,12 +9,14 @@ export const HOUSE_METER = 'house';
 /**
  * The household's name (Definições) with where the data comes from: "Casa
  * (E-Redes + Shelly)", "Casa (E-Redes)", "Casa (Shelly)". With more than one
- * Shelly, or a channel other than the first, the Shelly's name tells them apart.
+ * Shelly measuring the house, a channel other than the first, or a plug or a
+ * circuit (src/domain/device-role.ts), the Shelly's name tells them apart.
  */
 export function meterLabel(meter: string, devices: Device[], houseName: string): string {
   if (meter === HOUSE_METER) return t.tariffs.houseMeter(houseName);
   if (meter === 'eredes') return t.tariffs.eredesMeter(houseName);
-  const whole = devices.length <= 1 && meter.endsWith(':0');
+  const whole =
+    houseDevices(devices).length <= 1 && meter.endsWith(':0') && isHouseMeter(meter, devices);
   return t.tariffs.shellyMeter(whole ? houseName : shellyName(meter, devices));
 }
 
@@ -30,9 +33,9 @@ export function shellyName(meter: string, devices: readonly Pick<Device, 'id' | 
  */
 export function shellySeriesName(
   meter: string | null,
-  devices: readonly Pick<Device, 'id' | 'name'>[],
+  devices: readonly Pick<Device, 'id' | 'name' | 'role'>[],
 ): string {
-  if (meter === null || (devices.length <= 1 && meter.endsWith(':0'))) {
+  if (meter === null || (houseDevices(devices).length <= 1 && meter.endsWith(':0'))) {
     return t.consumption.charts.shellySeries;
   }
   return t.tariffs.shellyMeter(shellyName(meter, devices));
@@ -44,4 +47,15 @@ export function busiestMeter(meters: readonly EnergyMeter[]): string | null {
     (a, b) => b.days - a.days || Number(b.meter === 'eredes') - Number(a.meter === 'eredes'),
   )[0];
   return best?.meter ?? null;
+}
+
+/**
+ * The meters that measure the whole house (E-Redes and the house's Shellies);
+ * a plug or a circuit never stands for it (src/domain/device-role.ts).
+ */
+export function houseMeters<T extends { meter: string }>(
+  meters: readonly T[],
+  devices: readonly Pick<Device, 'id' | 'role'>[],
+): T[] {
+  return meters.filter((item) => isHouseMeter(item.meter, devices));
 }
