@@ -105,7 +105,7 @@ Fonte: <https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/HTTP>
 Fonte: <https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/KVS>
 
 - Chave até 42 caracteres, valor até 253, até 50 chaves.
-- Chaves usadas: `wattometro.url`, `wattometro.token`, `wattometro.channel`.
+- Chaves usadas: `wattometro.url`, `wattometro.token`, `wattometro.channel` (EM) e `wattometro.seconds` (tomadas).
 - **No EM Gen3 (firmware 2.1.0) o KVS esvazia-se em cada reinício** — medido a 2026-10-25: depois de uma falha de luz, e outra vez com `Shelly.Reboot`, `KVS.GetMany` respondeu `{"items":[],"total":0}`, embora `kvs_rev` em `Sys.GetStatus` se mantivesse (9). O código dos scripts e os agendamentos sobrevivem. Não encontrei este comportamento descrito na documentação nem em relatos públicos; a causa não está confirmada.
 - Consequência: o script 0.3.0 arrancou sem URL nem token e não enviou nada durante 2 h (perdeu 129 minutos, das 21:47 às 23:57 de 2026-10-24). A partir do 0.3.1, `pnpm shelly:install` escreve também o URL e o token na cópia do script que envia para o Shelly (`INSTALLED`, `scripts/shelly/embed.ts`; vazio no repositório), usada quando o KVS não os tem. Verificado com um reinício: voltou a enviar sozinho.
 
@@ -127,6 +127,48 @@ O que a folha para o eletricista (Definições → Dispositivos → Instalar um 
 - **`reverse` em `EM1.SetConfig`:** «Reverse CT measurement direction of active power and energy for the EM1 component»; mudar exige reinício. Fonte: <https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/EM1>
 - **Calha DIN e eletricista qualificado:** guia de utilização e segurança do Shelly EM Gen3 (que vem na caixa). A folha remete para esse guia em vez de copiar as regras de ligação.
 - **Limiar de «quase nada» (10 W):** juízo do Wattómetro, não valor de referência: uma casa com o router e o frigorífico ligados gasta mais. Por isso a mensagem também admite «a casa não tem mesmo nada ligado». Com painéis solares a injetar, a potência negativa é normal e a mensagem di-lo.
+
+## Tomadas — Shelly Plug M Gen3
+
+Duas tomadas instaladas a **2026-12-06**: uma no aquecedor (1500 W, resistivo, interruptores e termóstato mecânicos) e outra numa tomada da cozinha para os aparelhos esporádicos (torradeira, airfryer, Bimby, batedeira). Respostas reais em `fixtures/private/shelly/plug-m-gen3-*/`. Fonte geral: <https://www.shelly.com/blogs/documentation/shelly-plug-m-gen3> (consultada a 2026-12-05).
+
+- ☑ `Shelly.GetDeviceInfo`: `model` **`S3PL-30110EU`**, `gen` 3, `app` `PlugMG3`. De fábrica: firmware `1.8.99`, Matter ligado, sem palavra-passe, nuvem Shelly desligada.
+- ☑ Atualizadas para a **2.2.0** com `Shelly.Update {stage: "stable"}` (à primeira as duas reiniciaram sem mudar de versão; à segunda ficaram na 2.2.0).
+- ☑ **Matter desligado** (`Matter.SetConfig {config: {enable: false}}`, pede reinício): com o Matter ligado a tomada não corre scripts (página do produto, acima). Não havia nenhuma app associada (`num_fabrics: 0`).
+- ☑ Palavra-passe definida com `Shelly.SetAuth` (`ha1 = SHA256(admin:<id>:<password>)`), a mesma do EM (`SHELLY_PASSWORD`).
+- ☑ `Switch.GetConfig`: `current_limit` **13 A**, `power_limit` **3000 W**, `voltage_limit` 280 V, `initial_state: "match_input"`. A página do produto diz 13 A e 3000 W só para cargas resistivas.
+- Componentes: `switch:0` (relé com medição), `plugs_ui` (anel de luz, por omissão a indicar a potência), `ble`, `matter`, `sys`.
+
+### `Switch.GetStatus` (firmware 2.2.0)
+
+`{"id":0,"source":"init","output":true,"apower":1440.6,"voltage":228.4,"freq":50.1,"current":6.29,"aenergy":{"total":161.79,"by_minute":[23914.95,24330.863,23914.95],"minute_ts":1796574300},"ret_aenergy":{…},"counts":{"on_time":2190,…,"on_above_thr":390,…},"temperature":{"tC":49.2,"tF":120.6}}`
+
+| Campo | Unidade | Uso no Wattómetro |
+|---|---|---|
+| `apower` | W | potência ativa ao segundo; méd./mín./máx. por minuto |
+| `voltage` | V, com décimas | tensão ao segundo (dV); **não** entra na qualidade da tensão (é a da tomada, depois da queda na instalação) |
+| `current` | A, 3 casas decimais | potência aparente `S = V × I`, e daí a não ativa `√(S² − P²)` (a tomada não dá a aparente) |
+| `aenergy.total` | Wh | energia do minuto: `floor(total no fim) − floor(total no início)`, como no EM |
+| `aenergy.by_minute` | **mWh** | não usado: o primeiro valor é o minuto anterior completo, `minute_ts` o início do minuto em curso |
+| `temperature.tC` | °C | não usado (candidato a aviso com cargas longas) |
+| `counts` | s | novo na 2.2.0: segundos ligada e acima de um limiar; não usado |
+
+Medido a **2026-12-06** com o aquecedor (210 leituras de 2 em 2 s, `heater-5min.2026-12-06.json`):
+- ☑ **O total de energia avança a cada segundo**, em degraus de ~0,416 Wh (no EM só muda uma vez por minuto). Por isso o script lê-o logo no primeiro segundo do minuto seguinte (`COUNTER_SETTLE = 0`), sem os 5 s de espera do EM.
+- ☑ `by_minute` está em mWh: 24 331 mWh ≈ 1450 W × 60 s (24,2 Wh). Oscila entre 23,9 e 24,3 Wh pelos degraus; a soma acerta.
+- ☑ Aquecedor: 1472 W ao ligar, ~1445 W depois de aquecer; 6,3 A. **`V × I` ficou 0,2–0,3 % abaixo de `P`** em todas as leituras (FP calculado 1,002–1,003), por isso a potência não ativa de uma carga resistiva dá 0.
+- ☑ A tensão desceu de 233,1 V para ~228,5 V com o aquecedor ligado (6,3 A): cerca de 0,7 Ω até à tomada. A temperatura interna da tomada subiu de 44 para 49 °C em 6 min.
+- Sem registo interno de minutos (o EM guarda ~7 dias): com a internet em baixo, só fica o que couber na fila do script.
+
+### O script das tomadas
+
+`shelly/wattometro-plug.js` (`plug-0.1.0`): a fila, o envio e o acerto do relógio do `wattometro.js`, sem o preenchimento pelo registo interno e sem a hora de arranque (as falhas de luz são do Shelly do quadro). Configuração no KVS: `wattometro.url`, `wattometro.token` e `wattometro.seconds` (`false` envia só o resumo do minuto, com o pico aparente em `sx`). Escolhido pelo utilizador a 2026-12-07: valores ao segundo **só na cozinha** (para reconhecer os aparelhos); o aquecedor envia só o minuto (~47 MB de D1 poupados em 90 dias). O script **nunca liga nem desliga a tomada**.
+
+`pnpm shelly:install --host <ip> --token-var <VARIÁVEL do .env> [--no-seconds]` escolhe o script pelo aparelho: `em1:0` → `wattometro.js`; `switch:0` com `apower` → `wattometro-plug.js` (`scripts/shelly/install-args.ts`).
+
+### Papel de cada dispositivo
+
+Cada dispositivo diz o que mede (`devices.role`, migração 0035; `src/domain/device-role.ts`): a casa inteira (`house`, o EM do quadro), um circuito (`circuit`) ou uma tomada (`appliance`). Só a casa inteira entra no consumo da casa, na potência contratada, na qualidade da tensão, nos avisos e no NILM; os circuitos e as tomadas aparecem à parte (Agora; Consumo, ao escolher o contador). O servidor filtra nas rotas (`/v1/power`, `/v1/quality`, `/v1/outages`, avisos), lendo as linhas das tomadas e deitando-as fora: são poucas, e assim nenhuma consulta SQL mudou. Um dispositivo que já não está na lista conta como a casa (os dados de antes dos papéis eram dela).
 
 ## Por confirmar com o aparelho (lista para a Fase 1.1)
 

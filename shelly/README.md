@@ -59,6 +59,20 @@ Com um computador e o repositório, `pnpm shelly:install` faz estes passos (ver 
 
 Repete o passo 3 com o valor novo e depois **Stop** e **Start** no script. Um token novo exige criar outro dispositivo no Wattómetro (o antigo pode ser removido).
 
+## Tomadas Shelly (Plug M Gen3)
+
+As tomadas medem um aparelho (ou os aparelhos que lá se ligam) e enviam para o Wattómetro como o Shelly do quadro, com o seu próprio script, `wattometro-plug.js` (`docs/shelly.md`, «Tomadas»). Funcionam com ou sem o Shelly do quadro; só o do quadro conta como o consumo da casa.
+
+1. Na app Shelly ou na página da tomada: liga-a ao Wi-Fi de casa, **desliga o Matter** (com ele ligado a tomada não corre scripts), atualiza o firmware e define uma palavra-passe.
+2. No Wattómetro, em Definições → Dispositivos, adiciona a tomada com «O que mede: Uma tomada» e copia o token.
+3. No `.env`, guarda o token numa variável própria (por exemplo `SHELLY_TOKEN_KITCHEN`) e corre:
+   ```
+   pnpm shelly:install --host <IP da tomada> --token-var SHELLY_TOKEN_KITCHEN
+   ```
+   Acrescenta `--no-seconds` para enviar só o resumo de cada minuto (por exemplo, num aquecedor: não há nada a reconhecer nos valores ao segundo, e poupa espaço na base de dados).
+
+O script nunca liga nem desliga a tomada.
+
 ## Atualizar o script
 
 A partir de um computador na mesma rede, com o repositório: copia `.env.example` para `.env`, preenche `SHELLY_HOST` (e `SHELLY_PASSWORD`, se o Shelly tiver palavra-passe), `SHELLY_INGEST_URL` e `SHELLY_DEVICE_TOKEN` (o token do dispositivo; fica só no `.env` e no Shelly) e corre `pnpm shelly:install`. O comando cria o script se faltar, envia o código, ativa o arranque automático, reinicia-o e confirma que o código no Shelly é igual ao do repositório. Se já for igual, não mexe em nada.

@@ -67,7 +67,7 @@ wattometro/
 ├── planning/plan.md
 ├── docs/                      # dados de referência com fonte e data (ERSE, IVA, E-Redes, Shelly, tensão)
 ├── fixtures/                  # sintéticas (commitadas) | private/ (reais, ignoradas)
-├── shelly/                    # script mJS + instruções de instalação
+├── shelly/                    # scripts mJS (quadro: wattometro.js; tomadas: wattometro-plug.js) + instruções
 ├── src/                       # PWA
 │   ├── ai/                    # abstração AiProvider, ferramentas, prompts
 │   ├── api/                   # chamadas a /v1 por área (src/app/api.ts reexporta-as)
@@ -101,7 +101,7 @@ wattometro/
 
 ## Modelo de dados (resumo)
 
-- `households`, `devices` (token em hash, modelo Shelly, versão do script)
+- `households`, `devices` (token em hash, modelo Shelly, versão do script, papel: casa inteira, circuito ou tomada; só a casa inteira entra nas contas da casa: `src/domain/device-role.ts`)
 - `readings_1m` — uma linha por dispositivo, canal e minuto: `energy_wh`, `power_avg_w`, `power_min_w`, `power_max_w`, `voltage_min_dv`, `voltage_avg_dv`, `voltage_max_dv` (decivolts inteiros), `pf_avg_pct`, `apparent_max_va` (pico aparente ao segundo, para a potência contratada). Retenção configurável (por defeito 24 meses).
 - `readings_1s` — uma linha por dispositivo, canal e minuto com os valores ao segundo **compactados num BLOB** (inteiros; formato documentado em `docs/readings-1s.md`, com versão). Retenção curta (por defeito **90 dias**). Base da deteção de eventos e do NILM no browser.
 - `signatures` — minutos marcados no modo de calibração ("liguei a máquina de lavar"), copiados de `readings_1s` e **sem expiração**.
@@ -162,7 +162,7 @@ pnpm user:create --remote  # cria uma conta ou muda a password (num terminal nor
 pnpm db:backup           # cópia cifrada da base D1 para BACKUP_DIR (.env); --decrypt <ficheiro> para repor (docs/admin.md)
 pnpm deploy:server       # Worker `api` (sem endereço público; publicar antes da app)
 pnpm deploy:app          # build + Worker `app` → https://app.wattometro.workers.dev (/v1/* → api)
-pnpm shelly:install      # instala/atualiza shelly/wattometro.js no Shelly de casa (SHELLY_HOST e SHELLY_PASSWORD no .env)
+pnpm shelly:install      # instala/atualiza o script no Shelly de casa (SHELLY_HOST e SHELLY_PASSWORD no .env); numa tomada: --host <ip> --token-var <VAR> [--no-seconds]
 ```
 
 O painel do administrador (Definições → Servidor) aparece só aos emails do segredo `ADMIN_EMAILS` do Worker `api` (`docs/admin.md`); nunca pôr esses emails no repositório.

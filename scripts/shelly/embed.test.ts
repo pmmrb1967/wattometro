@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { embedConfig } from './embed';
 
 const SOURCE = readFileSync(join(__dirname, '..', '..', 'shelly', 'wattometro.js'), 'utf8');
+const PLUG = readFileSync(join(__dirname, '..', '..', 'shelly', 'wattometro-plug.js'), 'utf8');
 
 describe('embedConfig', () => {
   it('writes the URL and token into the uploaded copy only, quoted', () => {
@@ -15,5 +16,13 @@ describe('embedConfig', () => {
 
   it('refuses a script without the marker', () => {
     expect(() => embedConfig('let x = 1;', { url: 'u', token: 't' })).toThrow();
+  });
+
+  it("writes the plug's choice of per-second values; the EM's script has none", () => {
+    expect(embedConfig(PLUG, { url: 'u', token: 't', seconds: false })).toContain(
+      'let INSTALLED_SECONDS = false;',
+    );
+    expect(embedConfig(PLUG, { url: 'u', token: 't' })).toContain('let INSTALLED_SECONDS = null;');
+    expect(() => embedConfig(SOURCE, { url: 'u', token: 't', seconds: true })).toThrow();
   });
 });
