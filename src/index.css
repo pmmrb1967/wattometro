@@ -2313,32 +2313,6 @@ a.action:hover {
   color: var(--text);
 }
 
-/* "Definições": an index of its groups, which the links scroll to. */
-.toc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0 0;
-}
-
-.toc a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 4px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.toc a:hover {
-  border-color: var(--accent);
-}
-
 .group,
 .card[id] {
   scroll-margin-top: 16px;
@@ -3211,14 +3185,24 @@ a.button-link {
   padding-left: 1.2em;
 }
 
-/* Consumo's pages as tabs: links in the segmented control. */
+/* A page's views as tabs (PageTabs): links in the segmented control. On a
+   narrow phone they scroll sideways rather than wrap. */
 .segmented.tabs {
+  display: flex;
+  width: max-content;
   margin: 0 0 12px;
   max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.segmented.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .segmented.tabs a {
   display: flex;
+  flex: none;
   align-items: center;
   min-height: 44px;
   padding: 0 14px;
@@ -3297,53 +3281,9 @@ h3,
   font-family: var(--font-display);
 }
 
-/* "Definições": each group a summary that opens it; closed unless a link points at it. */
-.settings-group {
+/* "Definições": one group at a time, under its tabs; its first card right under them. */
+.settings-group > .card:first-child {
   margin-top: 12px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.settings-group > summary {
-  display: flex;
-  list-style: none;
-  align-items: center;
-  min-height: 56px;
-  padding: 8px 16px;
-  font-family: var(--font-display);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.settings-group > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The arrow, on the right: down when closed, up when open. */
-.settings-group > summary::after {
-  content: '';
-  width: 8px;
-  height: 8px;
-  margin-left: auto;
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(45deg);
-}
-
-.settings-group[open] > summary::after {
-  transform: rotate(-135deg);
-}
-
-/* Its cards are parts of the group: no card inside a card. */
-.settings-group > .card {
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
 }
 
 /* The file to import: the app's own button and the file's name, in any browser language. */

@@ -17,7 +17,9 @@ export function useHashScroll(): void {
     const id = decodeURIComponent(hash.slice(1));
     let tries = 0;
     const timer = window.setInterval(() => {
-      const target = document.getElementById(id);
+      // A part in a hidden tab (Definições) is looked for again once its tab shows.
+      const found = document.getElementById(id);
+      const target = found && found.getClientRects().length > 0 ? found : null;
       tries++;
       if (target) target.scrollIntoView({ block: 'start' });
       if (target || tries >= TRIES) window.clearInterval(timer);

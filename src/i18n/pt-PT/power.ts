@@ -24,6 +24,13 @@ export const powerTexts = {
       error: 'Não foi possível ler os valores ao segundo deste dia. Tenta mais tarde.',
     },
     title: 'Potência contratada',
+    tabs: {
+      label: 'Páginas da potência',
+      recommendation: 'Recomendação',
+      peaks: 'Picos',
+      trip: 'Como corta',
+    },
+    changeLink: 'Como mudar de potência',
     intro:
       'A potência contratada mais baixa que não teria cortado a luz no último ano. A app simula o contador da E-Redes com os dados do teu Shelly: segundo a segundo nos últimos 90 dias e, antes disso, com o pico de cada minuto.',
     meter: 'Contador',

@@ -1,40 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * A group of "Definições" that opens and closes: closed at first, open when a
- * link points at it ("/definicoes#tarifario", the index at the top), and
- * closed again when a link points at another group (every link to the page
- * names a group).
+ * "Definições" as tabs, like the other pages' views: one group shown at a
+ * time, the one the address names ("/definicoes#tarifario"; every link to the
+ * page names a group or a card inside one, "#nuvem"), the first without one.
+ * The other groups stay mounted but hidden, so a card's address finds its group
+ * and a half-filled form keeps what was typed when the tab changes.
  */
-import { useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router';
+import type { ReactNode } from 'react';
+import { PageTabs } from './PageTabs';
+
+import type { GroupEntry } from './use-active-group';
+
+export function SettingsTabs({
+  label,
+  groups,
+  active,
+}: {
+  label: string;
+  groups: readonly GroupEntry[];
+  active: string;
+}) {
+  return (
+    <PageTabs
+      label={label}
+      current={`#${active}`}
+      tabs={groups.map(([id, name]) => ({ to: `#${id}`, label: name }))}
+    />
+  );
+}
 
 export function SettingsGroup({
   id,
-  name,
+  active,
   children,
 }: {
   id: string;
-  name: string;
+  active: string;
   children: ReactNode;
 }) {
-  const { hash, key } = useLocation();
-  const [open, setOpen] = useState(hash === `#${id}`);
-  // Each new link opens the group it names, even one followed before (a new
-  // location key), and closes the rest.
-  const [seen, setSeen] = useState(key);
-  if (key !== seen) {
-    setSeen(key);
-    if (hash) setOpen(hash === `#${id}`);
-  }
   return (
-    <details
-      id={id}
-      className="group settings-group"
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>{name}</summary>
+    <div className="settings-group" data-group={id} hidden={id !== active}>
       {children}
-    </details>
+    </div>
   );
 }

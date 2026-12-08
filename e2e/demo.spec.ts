@@ -12,7 +12,11 @@ const PAGES: [path: string, heading: RegExp][] = [
   ['/consumo/aparelhos', /Aparelhos/],
   ['/equipamentos', /Equipamentos/],
   ['/potencia', /Potência contratada/],
+  ['/potencia/picos', /Potência contratada/],
+  ['/potencia/corte', /Potência contratada/],
   ['/tarifarios', /Tarifários/],
+  ['/tarifarios/horas', /Tarifários/],
+  ['/tarifarios/simular', /Tarifários/],
   ['/qualidade', /Qualidade/],
   ['/definicoes', /Definições/],
 ];
@@ -59,3 +63,15 @@ for (const [path, heading] of PAGES) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Definições shows one group at a time, the one its tab names', async ({ page }) => {
+  const errors = scriptErrors(page);
+  await enterDemo(page);
+  await page.goto('/definicoes#casa');
+  const tabs = page.getByRole('navigation', { name: 'Secções das definições' });
+  await expect(tabs.getByRole('link', { name: 'Casa' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Localidade' })).toBeVisible();
+  await tabs.getByRole('link', { name: 'Tarifário' }).click();
+  await expect(page.getByRole('heading', { name: 'Localidade' })).toBeHidden();
+  expect(errors).toEqual([]);
+});

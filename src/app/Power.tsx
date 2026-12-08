@@ -35,6 +35,7 @@ import {
 import { tariffOn, type Tariff } from '../domain/tariff';
 import { HowItWorks } from '../components/HowItWorks';
 import { AddShellyLink } from './AddShellyLink';
+import { PageTabs } from './PageTabs';
 import { PowerDayChart } from './PowerDayChart';
 import { t } from '../i18n/pt-PT';
 import { formatCents, microToPtInput, parsePtPrice, type MicroEuros } from '../lib/money';
@@ -196,15 +197,15 @@ function TierPerYear({
 function ChangeSteps() {
   const change = texts.change;
   return (
-    <>
-      <h3>{change.title}</h3>
+    <section className="card" id="mudar">
+      <h2>{change.title}</h2>
       <ol className="steps">
         {change.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ol>
       <p className="hint">{change.source}</p>
-    </>
+    </section>
   );
 }
 
@@ -433,7 +434,11 @@ function RecommendationSection({
             <p className="hint">{texts.perYearHint}</p>
           )}
           {estimated > 0 && <p className="hint">{texts.estimated(estimated)}</p>}
-          {tariff && recommendedVa !== null && recommendedVa !== tariff.powerVa && <ChangeSteps />}
+          {tariff && recommendedVa !== null && recommendedVa !== tariff.powerVa && (
+            <p>
+              <Link to="/potencia/corte#mudar">{texts.changeLink}</Link>
+            </p>
+          )}
         </>
       )}
       <details className="adjust form">
@@ -664,7 +669,24 @@ function TopSection({ meter, tariff }: { meter: MeterData; tariff: Tariff | null
   );
 }
 
-export function Power() {
+/** The page's views: its tabs, each at its own address. */
+export type PowerView = 'recommendation' | 'peaks' | 'trip';
+
+function PowerTabs() {
+  const tabs = texts.tabs;
+  return (
+    <PageTabs
+      label={tabs.label}
+      tabs={[
+        { to: '/potencia', label: tabs.recommendation, end: true },
+        { to: '/potencia/picos', label: tabs.peaks },
+        { to: '/potencia/corte', label: tabs.trip },
+      ]}
+    />
+  );
+}
+
+export function Power({ view = 'recommendation' }: { view?: PowerView }) {
   const { signOut } = useSession();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
   const from = now - PERIOD_DAYS * DAY;
@@ -712,14 +734,32 @@ export function Power() {
   }, [days, meter, eredes, shellyQuarters]);
   const season = rows && meter ? seasonWarning(rows) : null;
 
-  return (
+  const header = (
     <>
       <h1>{texts.title}</h1>
-      <p className="hint">{texts.intro}</p>
+      <PowerTabs />
+      {view === 'recommendation' && <p className="lead">{texts.intro}</p>}
+    </>
+  );
+
+  if (view === 'trip') {
+    return (
+      <>
+        {header}
+        <TripRuleSection contractVa={tariff ? tariff.powerVa : null} />
+        <ChangeSteps />
+      </>
+    );
+  }
+
+  const ready = data && data !== 'unavailable';
+  return (
+    <>
+      {header}
 
       {data === null && <p className="hint">{t.loading}</p>}
       {data === 'unavailable' && <p className="error">{t.errors.unavailable}</p>}
-      {data && data !== 'unavailable' && !meter && (
+      {ready && !meter && view === 'recommendation' && (
         <section className="card">
           {data.eredes.quarters > 0 && data.eredes.maxEnergyWh !== null ? (
             <>
@@ -733,25 +773,23 @@ export function Power() {
           )}
         </section>
       )}
-      {data && data !== 'unavailable' && !meter && rows && (
-        <YearSection rows={rows} tariff={tariff} />
+      {ready && !meter && view === 'peaks' && rows && <YearSection rows={rows} tariff={tariff} />}
+      {ready && meter && meters.length > 1 && (
+        <section className="card form">
+          <label>
+            {texts.meter}
+            <select value={meter.meter} onChange={(event) => setChosen(event.target.value)}>
+              {meters.map((item) => (
+                <option key={item.meter} value={item.meter}>
+                  {meterName(item.meter, data.devices)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
       )}
-      {data && data !== 'unavailable' && meter && (
+      {ready && meter && view === 'recommendation' && (
         <>
-          {meters.length > 1 && (
-            <section className="card form">
-              <label>
-                {texts.meter}
-                <select value={meter.meter} onChange={(event) => setChosen(event.target.value)}>
-                  {meters.map((item) => (
-                    <option key={item.meter} value={item.meter}>
-                      {meterName(item.meter, data.devices)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </section>
-          )}
           <RecommendationSection
             meter={meter}
             from={from}
@@ -759,8 +797,6 @@ export function Power() {
             tariff={tariff}
             season={season}
           />
-          {rows && <YearSection rows={rows} tariff={tariff} />}
-          <PowerDayChart meter={meter.meter} tariff={tariff} />
           {tariff ? (
             <NearTripSection meter={meter} from={nearFrom} to={now} contractVa={tariff.powerVa} />
           ) : (
@@ -771,11 +807,15 @@ export function Power() {
               </p>
             </section>
           )}
+        </>
+      )}
+      {ready && meter && view === 'peaks' && (
+        <>
+          <PowerDayChart meter={meter.meter} tariff={tariff} />
+          {rows && <YearSection rows={rows} tariff={tariff} />}
           <TopSection meter={meter} tariff={tariff} />
         </>
       )}
-
-      <TripRuleSection contractVa={tariff ? tariff.powerVa : null} />
 
       <div className="page-how">
         <HowItWorks>

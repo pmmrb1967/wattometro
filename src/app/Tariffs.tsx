@@ -6,7 +6,7 @@
  * Calculation: src/domain/compare.ts.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import {
   annualUsage,
   withoutTwins,
@@ -38,6 +38,7 @@ import { lastYear, useHouseholdEnergy } from './household-energy';
 import { meterLabel } from './meters';
 import { useSession } from './session';
 import { MeterSelect } from './MeterSelect';
+import { PageTabs } from './PageTabs';
 import { SocialTariff } from './SocialTariff';
 import { CarCharging } from './CarCharging';
 import { SolarPanels } from './SolarPanels';
@@ -339,7 +340,38 @@ function ShiftLine({ option, shift }: { option: 'bi' | 'tri'; shift: Shift | nul
   );
 }
 
-export function Tariffs() {
+/** The page's views: its tabs, each at its own address. */
+export type TariffsView = 'offers' | 'hours' | 'simulate';
+
+function TariffsTabs() {
+  const tabs = texts.tabs;
+  return (
+    <PageTabs
+      label={tabs.label}
+      tabs={[
+        { to: '/tarifarios', label: tabs.offers, end: true },
+        { to: '/tarifarios/horas', label: tabs.hours },
+        { to: '/tarifarios/simular', label: tabs.simulate },
+      ]}
+    />
+  );
+}
+
+const LEAD: Record<TariffsView, string> = {
+  offers: texts.intro,
+  hours: texts.hoursIntro,
+  simulate: texts.simulateIntro,
+};
+
+export function Tariffs({ view = 'offers' }: { view?: TariffsView }) {
+  // Notifications sent before the tabs point at "#amanha" on the first one.
+  const { hash } = useLocation();
+  if (view === 'offers' && hash === '#amanha')
+    return <Navigate to="/tarifarios/horas#amanha" replace />;
+  return <TariffsPage view={view} />;
+}
+
+function TariffsPage({ view }: { view: TariffsView }) {
   const { me } = useSession();
   const energy = useHouseholdEnergy();
   const { window, tariff, meters, devices, meter } = energy;
@@ -391,7 +423,8 @@ export function Tariffs() {
   const header = (
     <>
       <h1>{texts.title}</h1>
-      <p className="lead">{texts.intro}</p>
+      <TariffsTabs />
+      <p className="lead">{LEAD[view]}</p>
     </>
   );
   if (error) {
@@ -437,6 +470,80 @@ export function Tariffs() {
   );
   const best = twinless[0]?.result;
   const split = usage?.byCycle.daily;
+
+  const meterLine = (
+    <div className="form meter-line">
+      <MeterSelect energy={energy} label={texts.meter} />
+    </div>
+  );
+  const notes = (
+    <div className="page-how">
+      <HowItWorks>
+        <ul className="hint caveats">
+          {texts.caveats.map((caveat) => (
+            <li key={caveat}>{caveat}</li>
+          ))}
+        </ul>
+      </HowItWorks>
+    </div>
+  );
+
+  if (view === 'hours') {
+    return (
+      <>
+        {header}
+        {meterLine}
+        {!comparison && <p className="hint">{t.loading}</p>}
+        {effect && Array.isArray(offers) && <Indexed effect={effect} offers={offers} />}
+        <MarketHours />
+        {comparison && (
+          <section className="card form">
+            <h2>{texts.shiftTitle}</h2>
+            <p className="hint">{texts.shiftIntro}</p>
+            <ul>
+              <ShiftLine option="bi" shift={comparison.shift.bi} />
+              <ShiftLine option="tri" shift={comparison.shift.tri} />
+            </ul>
+            {usage && (
+              <Machines
+                comparison={comparison}
+                usage={usage}
+                tariff={tariff}
+                energy={energy}
+                adjust={adjust}
+              />
+            )}
+          </section>
+        )}
+        {comparison && notes}
+      </>
+    );
+  }
+
+  if (view === 'simulate') {
+    return (
+      <>
+        {header}
+        {meterLine}
+        {!(usage && Array.isArray(offers)) && <p className="hint">{t.loading}</p>}
+        {usage && Array.isArray(offers) && (
+          <CarCharging usage={usage} tariff={tariff} offers={offers} />
+        )}
+        {usage &&
+          quarters &&
+          Array.isArray(offers) &&
+          (isLocal() ? (
+            <section className="card">
+              <h2>{t.tariffs.solar.title}</h2>
+              <p className="hint">{t.local.solar}</p>
+            </section>
+          ) : (
+            <SolarPanels quarters={quarters} tariff={tariff} offers={offers} />
+          ))}
+        {usage && Array.isArray(offers) && notes}
+      </>
+    );
+  }
 
   return (
     <>
@@ -574,58 +681,13 @@ export function Tariffs() {
             )}
           </section>
 
-          {effect && Array.isArray(offers) && <Indexed effect={effect} offers={offers} />}
-          <MarketHours />
-
-          <section className="card form">
-            <h2>{texts.shiftTitle}</h2>
-            <p className="hint">{texts.shiftIntro}</p>
-            <ul>
-              <ShiftLine option="bi" shift={comparison.shift.bi} />
-              <ShiftLine option="tri" shift={comparison.shift.tri} />
-            </ul>
-            {usage && (
-              <Machines
-                comparison={comparison}
-                usage={usage}
-                tariff={tariff}
-                energy={energy}
-                adjust={adjust}
-              />
-            )}
-          </section>
-
-          {usage && Array.isArray(offers) && (
-            <CarCharging usage={usage} tariff={tariff} offers={offers} />
-          )}
-
-          {usage &&
-            quarters &&
-            Array.isArray(offers) &&
-            (isLocal() ? (
-              <section className="card">
-                <h2>{t.tariffs.solar.title}</h2>
-                <p className="hint">{t.local.solar}</p>
-              </section>
-            ) : (
-              <SolarPanels quarters={quarters} tariff={tariff} offers={offers} />
-            ))}
-
           <SocialTariff
             tariff={tariff}
             cost={comparison.currentCost}
             energy={comparison.currentEnergy}
           />
 
-          <div className="page-how">
-            <HowItWorks>
-              <ul className="hint caveats">
-                {texts.caveats.map((caveat) => (
-                  <li key={caveat}>{caveat}</li>
-                ))}
-              </ul>
-            </HowItWorks>
-          </div>
+          {notes}
         </>
       )}
     </>

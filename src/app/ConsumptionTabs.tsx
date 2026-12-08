@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** "Visão geral · Relatório · Aparelhos": the pages of Consumo, the current one marked. */
 import { useEffect } from 'react';
-import { NavLink } from 'react-router';
+import { PageTabs } from './PageTabs';
 import { t } from '../i18n/pt-PT';
 
 const texts = t.consumption.tabs;
@@ -32,12 +32,13 @@ export function ConsumptionTabs({ appliances }: { appliances: boolean | null }) 
   }, [appliances]);
   const show = appliances ?? remembered();
   return (
-    <nav className="segmented tabs no-print" aria-label={texts.label}>
-      <NavLink to="/consumo" end>
-        {texts.overview}
-      </NavLink>
-      <NavLink to="/consumo/relatorio">{texts.report}</NavLink>
-      {show && <NavLink to="/consumo/aparelhos">{texts.appliances}</NavLink>}
-    </nav>
+    <PageTabs
+      label={texts.label}
+      tabs={[
+        { to: '/consumo', label: texts.overview, end: true },
+        { to: '/consumo/relatorio', label: texts.report },
+        ...(show ? [{ to: '/consumo/aparelhos', label: texts.appliances }] : []),
+      ]}
+    />
   );
 }

@@ -8,7 +8,8 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { InstallSection } from '../components/InstallSection';
 import { t } from '../i18n/pt-PT';
-import { SettingsGroup } from './SettingsGroup';
+import { SettingsGroup, SettingsTabs } from './SettingsGroup';
+import { useActiveGroup } from './use-active-group';
 import { isLocal } from '../local/mode';
 import { OWN_INSTALL_URL } from './build-info';
 import { LocalDataSection } from './LocalData';
@@ -146,21 +147,16 @@ function LocalSettings() {
   const groups = GROUPS.filter(([id]) => id !== 'avisos').map(([id, name]) =>
     id === 'conta' ? ([id, t.local.lookGroup] as const) : ([id, name] as const),
   );
+  const active = useActiveGroup(groups);
   return (
     <>
       <h1>{t.settings.title}</h1>
-      <nav className="toc" aria-label={t.settings.tocLabel}>
-        {groups.map(([id, name]) => (
-          <Link key={id} to={`#${id}`}>
-            {name}
-          </Link>
-        ))}
-      </nav>
+      <SettingsTabs label={t.settings.tocLabel} groups={groups} active={active} />
 
-      <SettingsGroup id="tarifario" name={GROUPS[0][1]}>
+      <SettingsGroup id="tarifario" active={active}>
         <TariffSection />
       </SettingsGroup>
-      <SettingsGroup id="dados" name={GROUPS[1][1]}>
+      <SettingsGroup id="dados" active={active}>
         <LocalDataSection />
         <EredesImportSection />
         <section className="card">
@@ -174,15 +170,15 @@ function LocalSettings() {
           </p>
         </section>
       </SettingsGroup>
-      <SettingsGroup id="ia" name={GROUPS[3][1]}>
+      <SettingsGroup id="ia" active={active}>
         <AiSection />
       </SettingsGroup>
-      <SettingsGroup id="casa" name={GROUPS[4][1]}>
+      <SettingsGroup id="casa" active={active}>
         <LocationSection />
         <InstallationSection />
         <EquipmentSection />
       </SettingsGroup>
-      <SettingsGroup id="conta" name={t.local.lookGroup}>
+      <SettingsGroup id="conta" active={active}>
         <ThemeSection />
         <InstallSection />
       </SettingsGroup>
@@ -197,40 +193,35 @@ export function Settings() {
 
 function AccountSettings() {
   const { me, signOut } = useSession();
+  const groups = me.admin ? [...GROUPS, t.settings.adminGroup] : GROUPS;
+  const active = useActiveGroup(groups);
   return (
     <>
       <h1>{t.settings.title}</h1>
-      {/* Router links: each click is a new location, which SettingsGroup follows. */}
-      <nav className="toc" aria-label={t.settings.tocLabel}>
-        {(me.admin ? [...GROUPS, t.settings.adminGroup] : GROUPS).map(([id, name]) => (
-          <Link key={id} to={`#${id}`}>
-            {name}
-          </Link>
-        ))}
-      </nav>
+      <SettingsTabs label={t.settings.tocLabel} groups={groups} active={active} />
 
-      <SettingsGroup id="tarifario" name={GROUPS[0][1]}>
+      <SettingsGroup id="tarifario" active={active}>
         <TariffSection />
       </SettingsGroup>
-      <SettingsGroup id="dados" name={GROUPS[1][1]}>
+      <SettingsGroup id="dados" active={active}>
         <EredesImportSection />
         <DevicesSection />
         {/* The demonstration's house is in the browser and goes back as it was. */}
         {!isDemo() && <BackupSection />}
       </SettingsGroup>
-      <SettingsGroup id="avisos" name={GROUPS[2][1]}>
+      <SettingsGroup id="avisos" active={active}>
         <AlertSection />
       </SettingsGroup>
-      <SettingsGroup id="ia" name={GROUPS[3][1]}>
+      <SettingsGroup id="ia" active={active}>
         <AiSection />
       </SettingsGroup>
-      <SettingsGroup id="casa" name={GROUPS[4][1]}>
+      <SettingsGroup id="casa" active={active}>
         <HouseholdForm />
         <LocationSection />
         <InstallationSection />
         <EquipmentSection />
       </SettingsGroup>
-      <SettingsGroup id="conta" name={GROUPS[5][1]}>
+      <SettingsGroup id="conta" active={active}>
         <section className="card">
           <h2>{t.settings.account.title}</h2>
           <p>{t.settings.account.signedInAs(me.email)}</p>
@@ -244,7 +235,7 @@ function AccountSettings() {
         <InstallSection />
       </SettingsGroup>
       {me.admin && (
-        <SettingsGroup id={t.settings.adminGroup[0]} name={t.settings.adminGroup[1]}>
+        <SettingsGroup id={t.settings.adminGroup[0]} active={active}>
           <AdminSection />
         </SettingsGroup>
       )}

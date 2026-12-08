@@ -3,6 +3,16 @@
 export const tariffsTexts = {
   tariffs: {
     title: 'Tarifários',
+    tabs: {
+      label: 'Páginas dos tarifários',
+      offers: 'Ofertas',
+      hours: 'Horas',
+      simulate: 'Simular',
+    },
+    hoursIntro:
+      'A que horas gastas e quanto isso pesa: nos tarifários com preço à hora e nas opções com vazio.',
+    simulateIntro:
+      'E se tivesses um carro elétrico ou painéis solares? As contas com o teu consumo real e os preços da ERSE.',
     intro:
       'O teu consumo real dos últimos 12 meses com os preços de todas as ofertas da ERSE para a tua potência, comparado com o que pagas hoje.',
     noTariff: 'Para comparar, indica primeiro o teu tarifário atual.',

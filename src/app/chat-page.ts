@@ -14,7 +14,11 @@ const PAGES: Record<string, ChatPage> = {
   '/consumo/calibrar': 'consumption',
   '/consumo/aparelhos': 'consumption',
   '/potencia': 'power',
+  '/potencia/picos': 'power',
+  '/potencia/corte': 'power',
   '/tarifarios': 'tariffs',
+  '/tarifarios/horas': 'tariffs',
+  '/tarifarios/simular': 'tariffs',
   '/qualidade': 'quality',
 };
 

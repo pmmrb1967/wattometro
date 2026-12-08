@@ -121,7 +121,7 @@ export function RecentAppliances({ energy }: { energy: HouseholdEnergy }) {
               {shifts && <li>{texts.shiftNote}</li>}
               {simple && recent.appliances.some((item) => item.shiftable) && (
                 <li>
-                  {texts.simpleNote} <Link to="/tarifarios">{texts.toTariffs}</Link>
+                  {texts.simpleNote} <Link to="/tarifarios/horas">{texts.toTariffs}</Link>
                 </li>
               )}
               <li>{texts.onlyNamed}</li>

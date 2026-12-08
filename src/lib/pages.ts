@@ -10,7 +10,11 @@ export const VISIT_PAGES = [
   '/consumo/aparelhos',
   '/consumo/calibrar',
   '/potencia',
+  '/potencia/picos',
+  '/potencia/corte',
   '/tarifarios',
+  '/tarifarios/horas',
+  '/tarifarios/simular',
   '/qualidade',
   '/definicoes',
 ] as const;

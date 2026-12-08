@@ -428,7 +428,7 @@ export function decideCheapHours(
         perKwh(dearest.average),
       ),
       tag: 'cheap-hours',
-      url: '/tarifarios#amanha',
+      url: '/tarifarios/horas#amanha',
     },
   };
 }
