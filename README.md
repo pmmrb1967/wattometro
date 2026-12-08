@@ -14,7 +14,7 @@ Estado: em desenvolvimento, em uso numa casa — ver [`planning/plan.md`](planni
 
 ![Desenho da solução: a pinça na fase do quadro elétrico liga ao Shelly EM Gen3, que envia as medições por Wi-Fi e Internet para a Cloudflare; a app no telemóvel ou PC lê-as daí. Sem Shelly, o ficheiro CSV da E-Redes é lido no browser e enviado para a mesma base.](docs/images/arquitetura.svg)
 
-1. **No quadro elétrico**, uma pinça (transformador de corrente de 50 A, que abraça o cabo da fase sem o cortar) liga a um **Shelly EM Gen3**, um módulo DIN que também mede a tensão. A instalação deve ser feita por um eletricista: a app tem uma folha para lhe mostrar (Definições › Dispositivos › Instalar um Shelly).
+1. **No quadro elétrico**, uma pinça (transformador de corrente de 50 A, que abraça o cabo da fase sem o cortar) liga a um **Shelly EM Gen3**, um módulo DIN que também mede a tensão. A instalação deve ser feita por um eletricista: a app tem uma folha para lhe mostrar (Definições › Dados e Shelly › Dispositivos › Instalar um Shelly).
 2. O Shelly mede **a cada segundo** a potência, a tensão e o fator de potência. Um pequeno script do Wattómetro ([`shelly/`](shelly/)) envia, **uma vez por minuto**, pelo Wi-Fi de casa, o resumo do minuto e os 60 valores ao segundo. Não é preciso computador nem hub em casa. Se a Internet falhar, o Shelly guarda os minutos e envia-os depois.
 3. Na **Cloudflare**, um Worker valida e grava as medições numa base D1 na UE; um Cron agrega-as a 15 minutos e ao dia.
 4. A **app** (instalável no telemóvel ou no PC) pede esses dados e faz as contas no próprio aparelho: custos, tarifários, potência, aparelhos, tensão.
@@ -113,7 +113,7 @@ pnpm user:create --remote   # cria a tua conta (num terminal normal: pede o emai
 
 O subdomínio `<o-teu-subdomínio>.workers.dev` é o da tua conta Cloudflare (aparece no painel, em Workers). Se já tiveres Workers chamados `app` ou `api`, muda o `name` nos dois `wrangler*.toml` e o `service` do `[[services]]` em `wrangler.app.toml`.
 
-**Shelly:** na app, em Definições › Dispositivos, cria um dispositivo; a app mostra o endereço de envio (`https://app.<o-teu-subdomínio>.workers.dev/v1/ingest`) e o token. Põe-nos no `.env` e corre `pnpm shelly:install` com o computador na mesma rede do Shelly. Instruções completas em [`shelly/README.md`](shelly/README.md).
+**Shelly:** na app, em Definições › Dados e Shelly › Dispositivos, cria um dispositivo; a app mostra o endereço de envio (`https://app.<o-teu-subdomínio>.workers.dev/v1/ingest`) e o token. Põe-nos no `.env` e corre `pnpm shelly:install` com o computador na mesma rede do Shelly. Instruções completas em [`shelly/README.md`](shelly/README.md).
 
 **Deploy automático (opcional):** num fork no GitHub, o CI (`.github/workflows/ci.yml`) verifica cada push e, se criares o segredo `CLOUDFLARE_API_TOKEN` no repositório, publica sozinho (migrações → `api` → `app`). Sem o token, só verifica.
 
