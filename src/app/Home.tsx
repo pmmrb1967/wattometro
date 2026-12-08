@@ -256,6 +256,40 @@ function MeterCard({
   );
 }
 
+/** Outline icons (24×24, as NavIcon): a socket for a plug, a breaker for a circuit. */
+const METER_ICON: Record<'circuit' | 'appliance', string[]> = {
+  // Wall socket: the square plate, the round recess and its two holes
+  appliance: [
+    'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z',
+    'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z',
+    'M9.5 12h.01M14.5 12h.01',
+  ],
+  // Breaker: a case with its lever up
+  circuit: ['M7 3h10v18H7z', 'M10 7h4v6h-4z', 'M12 7V5M12 17v1'],
+};
+
+function MeterIcon({ role }: { role: Meter['role'] }) {
+  const paths = METER_ICON[role === 'circuit' ? 'circuit' : 'appliance'];
+  return (
+    <svg
+      className="meter-icon"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 /**
  * The plugs and circuits (src/domain/device-role.ts): each one's last minute
  * and today, priced as an appliance (appliance-cost.ts) against the house's
@@ -287,7 +321,10 @@ function PlugsCard({
             : null;
           return (
             <li key={`${plug.deviceId}:${plug.channel}`}>
-              <strong>{plug.deviceName}</strong>
+              <strong className="plug-name">
+                <MeterIcon role={plug.role} />
+                {plug.deviceName}
+              </strong>
               {plug.lastSeenAt === null ? (
                 <span className="error">{t.now.neverSeen}</span>
               ) : silentFor !== null && silentFor > STALE_SECONDS ? (

@@ -2106,6 +2106,41 @@ a.action:hover {
   text-align: right;
 }
 
+.plug-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-width: 0;
+}
+
+.meter-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+/* On a phone the three columns do not fit: each plug takes two lines, the
+   name and the power on the first, today's energy and cost on the second. */
+@media (max-width: 559px) {
+  .plug-list {
+    display: block;
+  }
+
+  .plug-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 1em;
+    padding: 6px 0;
+  }
+
+  .plug-list li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .plug-list li > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The cost's note opens leftwards, inside the card, over the lines below
    (opened in the text it would widen the column). */
 .plug-list .info-tip.inline .info-text,
