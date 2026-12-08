@@ -16,6 +16,12 @@ Uma linha de `readings_1s` guarda um minuto de um canal de um aparelho. A coluna
 - **Segundo em falta:** `-32768` (`0x8000`). Nunca é zero: zero é uma medição válida.
 - Valores válidos: −32767 a 32767. A potência ativa pode ser negativa (pinça invertida ou energia devolvida).
 
+## Tomadas e circuitos
+
+Nas tomadas e circuitos (qualquer dispositivo que não seja a casa inteira: `src/domain/device-role.ts`) o servidor **não guarda os valores ao segundo de um minuto estável**, em que a potência ativa variou no máximo 5 W (`STEADY_W`, `server/src/ingest.ts`). Fica só a linha do minuto, com o pico aparente; a app desenha esse minuto à sua potência média (`GET /v1/power/minutes` dá `[ts, pico, média]`). É a maior parte do dia de uma tomada: medido a 7–8/12/2026, a da cozinha esteve a 0 W em 100 % dos minutos e a do aquecedor em 95 %. Os minutos em que a potência mexeu (ligar, desligar, um ciclo) guardam-se inteiros, e é deles que a confirmação dos aparelhos precisa. Os da casa inteira guardam-se sempre: é deles que a app reconhece os aparelhos.
+
+As tomadas e circuitos têm também retenção própria, mais curta (`PLUG_RETENTION_1S_DAYS` e `PLUG_RETENTION_1M_DAYS` em `server/wrangler.toml`): **30 dias** de valores ao segundo e **12 meses** de minutos. Os quartos de hora e os dias ficam para sempre, como os da casa.
+
 ## Porquê estas grandezas
 
 Para a deteção de aparelhos (Fase 8):
@@ -25,4 +31,4 @@ Para a deteção de aparelhos (Fase 8):
 
 ## Versões
 
-Um formato novo recebe o número seguinte no byte 0. O descodificador continua a ler todas as versões anteriores (os dados ficam 90 dias; as assinaturas de calibração não expiram).
+Um formato novo recebe o número seguinte no byte 0. O descodificador continua a ler todas as versões anteriores (os dados ficam 90 dias, 30 nas tomadas; as assinaturas de calibração não expiram).

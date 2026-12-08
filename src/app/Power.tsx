@@ -34,6 +34,7 @@ import {
   type SeasonWarning,
 } from '../domain/power-year';
 import { tariffOn, type Tariff } from '../domain/tariff';
+import { isHouseMeter } from '../domain/device-role';
 import { HowItWorks } from '../components/HowItWorks';
 import { AddShellyLink } from './AddShellyLink';
 import { PageTabs } from './PageTabs';
@@ -813,7 +814,11 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
       )}
       {ready && meter && view === 'peaks' && (
         <>
-          <PowerDayChart meter={meter.meter} tariff={tariff} />
+          <PowerDayChart
+            meter={meter.meter}
+            tariff={tariff}
+            plug={!isHouseMeter(meter.meter, energy.devices)}
+          />
           {rows && <YearSection rows={rows} tariff={tariff} />}
           <TopSection meter={meter} tariff={tariff} />
         </>

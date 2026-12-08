@@ -534,3 +534,62 @@ describe('backfill from the Shelly’s minute log', () => {
     expect(state()).toBe(old + 6 * 3600);
   });
 });
+
+describe('steady minutes of plugs and circuits', () => {
+  async function registerAs(cookie: string, name: string, role: string) {
+    const response = await asUser(cookie, 'POST', '/v1/devices', { name, role });
+    expect(response.status).toBe(201);
+    return (await response.json()) as { device: { id: string }; token: string };
+  }
+  const steady = (t: number, watts: number) =>
+    minute(t, {
+      pa: watts,
+      pn: watts,
+      px: watts + 3,
+      p: seconds((s) => watts + (s % 4)),
+      q: seconds(() => 0),
+    });
+  const secondsOf = (id: string) =>
+    (
+      db.prepare('SELECT COUNT(*) AS n FROM readings_1s WHERE device_id = ?').get(id) as {
+        n: number;
+      }
+    ).n;
+
+  it("keeps a plug's minute without its seconds when its power held, and with them when it moved", async () => {
+    const cookie = await signIn();
+    const plug = await registerAs(cookie, 'Cozinha', 'appliance');
+    const response = await send(
+      plug.token,
+      payload([steady(MINUTE - 120, 0), steady(MINUTE - 60, 1425), minute(MINUTE)]),
+    );
+    expect(response.status).toBe(200);
+    expect(count('readings_1m')).toBe(3);
+    expect(secondsOf(plug.device.id)).toBe(1);
+    // The apparent peak of a steady minute is still kept.
+    const row = db
+      .prepare('SELECT apparent_max_va FROM readings_1m WHERE ts = ?')
+      .get(MINUTE - 60) as { apparent_max_va: number };
+    expect(row.apparent_max_va).toBe(1428);
+  });
+
+  it("keeps the whole house's seconds, steady or not", async () => {
+    const cookie = await signIn();
+    const house = await register(cookie);
+    await send(house.token, payload([steady(MINUTE - 60, 200), minute(MINUTE)]));
+    expect(secondsOf(house.device.id)).toBe(2);
+  });
+
+  it('lists a steady minute with its average among those without seconds', async () => {
+    const cookie = await signIn();
+    const plug = await registerAs(cookie, 'Cozinha', 'appliance');
+    await send(plug.token, payload([steady(MINUTE - 60, 1425), minute(MINUTE)]));
+    const query = new URLSearchParams({
+      meter: `${plug.device.id}:0`,
+      from: String(MINUTE - 3600),
+      to: String(MINUTE + 60),
+    });
+    const response = await asUser(cookie, 'GET', `/v1/power/minutes?${query}`);
+    expect(await response.json()).toEqual({ minutes: [[MINUTE - 60, 1428, 1425]] });
+  });
+});

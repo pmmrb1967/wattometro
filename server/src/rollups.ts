@@ -37,6 +37,14 @@ export const MAX_SPAN_SECONDS = 7 * 24 * HOUR;
 export const PURGE_EVERY_SECONDS = 24 * HOUR;
 export const DEFAULT_RETENTION_1M_DAYS = 730;
 export const DEFAULT_RETENTION_1S_DAYS = 90;
+/**
+ * The plugs' and circuits' (any device but the whole house's): their seconds
+ * only confirm the appliances recognised lately, and their minutes are kept
+ * longer as quarter hours and days, which stay. Shorter than the house's, so
+ * each new plug adds little to D1 (docs/readings-1s.md).
+ */
+export const DEFAULT_PLUG_RETENTION_1M_DAYS = 365;
+export const DEFAULT_PLUG_RETENTION_1S_DAYS = 30;
 /** Days of visits kept for the administrator's panel (repo/admin.ts). */
 export const VISITS_DAYS = 90;
 const DAY = 24 * HOUR;
@@ -54,6 +62,8 @@ export const STATE = {
 export interface MaintenanceConfig {
   retention1mDays?: number;
   retention1sDays?: number;
+  plugRetention1mDays?: number;
+  plugRetention1sDays?: number;
 }
 
 /** Rolls one household up as far as `now`, or MAX_SPAN_SECONDS further when catching up. */
@@ -94,8 +104,12 @@ export async function runMaintenance(
   if (purgedAt === null || now - purgedAt >= PURGE_EVERY_SECONDS) {
     const minutesBefore = now - (config.retention1mDays ?? DEFAULT_RETENTION_1M_DAYS) * DAY;
     const secondsBefore = now - (config.retention1sDays ?? DEFAULT_RETENTION_1S_DAYS) * DAY;
+    const plugs = {
+      minutesBefore: now - (config.plugRetention1mDays ?? DEFAULT_PLUG_RETENTION_1M_DAYS) * DAY,
+      secondsBefore: now - (config.plugRetention1sDays ?? DEFAULT_PLUG_RETENTION_1S_DAYS) * DAY,
+    };
     for (const householdId of households) {
-      await purgeReadings(sql, householdId, minutesBefore, secondsBefore);
+      await purgeReadings(sql, householdId, minutesBefore, secondsBefore, plugs);
     }
     await purgeRowsRead(sql, utcDay(now - 7 * DAY));
     await purgeVisits(sql, lisbonDate(now - VISITS_DAYS * DAY));

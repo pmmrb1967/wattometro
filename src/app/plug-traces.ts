@@ -2,9 +2,11 @@
 /**
  * The plugs' and circuits' power over a Lisbon day (src/nilm/plug-check.ts):
  * their per-second values when they send them (seconds-cache.ts keeps them),
- * otherwise their minutes (GET /v1/power/minutes: each minute's peak). Minute
- * traces of days that are over are kept in memory for the page's life: a day
- * is 1440 rows read from D1.
+ * with their steady minutes, which the server keeps without seconds
+ * (server/src/ingest.ts), at their average; otherwise their minutes (GET
+ * /v1/power/minutes: each minute's peak). What came from the minutes, for days
+ * that are over, is kept in memory for the page's life: a day is 1440 rows
+ * read from D1.
  */
 import { isHouseMeter } from '../domain/device-role';
 import { nextDate, startOfLisbonDay, type LocalDate } from '../lib/time';
@@ -25,6 +27,22 @@ export function plugMeters(
 }
 
 const minuteTraces = new Map<string, PlugTrace>();
+const steadyMinutes = new Map<string, [number, number, number][]>();
+
+/** The day's minutes without seconds, kept once the day is over. */
+async function minutesOf(
+  key: string,
+  meter: string,
+  from: number,
+  to: number,
+): Promise<[number, number, number][] | null> {
+  const kept = steadyMinutes.get(key);
+  if (kept) return kept;
+  const minutes = await fetchMinutesWithoutSeconds(meter, from, to);
+  if (!minutes.ok) return null;
+  if (Date.now() / 1000 >= to + SETTLED_SECONDS) steadyMinutes.set(key, minutes.minutes);
+  return minutes.minutes;
+}
 
 async function loadTrace(
   household: string,
@@ -37,10 +55,19 @@ async function loadTrace(
   const seconds = await loadDaySeconds(household, meter, day);
   if (!seconds.ok) return null;
   const records = decodeSecondsRecords(seconds.records);
-  if (records.length > 0) {
-    return { meter, name, start: from, stepS: 1, power: toSeries(records, from, to).power };
-  }
   const key = `${household}|${meter}|${day}`;
+  if (records.length > 0) {
+    const power = toSeries(records, from, to).power;
+    // A steady minute: every second at the minute's average.
+    for (const [ts, , avg] of (await minutesOf(key, meter, from, to)) ?? []) {
+      const first = ts - from;
+      if (first < 0 || first + 60 > power.length) continue;
+      for (let second = first; second < first + 60; second++) {
+        if (power[second] === MISSING) power[second] = avg;
+      }
+    }
+    return { meter, name, start: from, stepS: 1, power };
+  }
   const kept = minuteTraces.get(key);
   if (kept) return kept;
   const minutes = await fetchMinutesWithoutSeconds(meter, from, to);

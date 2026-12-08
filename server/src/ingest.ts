@@ -128,7 +128,28 @@ export function apparentMax(
   return max;
 }
 
-function toReading(minute: z.infer<typeof Minute>): MinuteReading {
+/**
+ * A plug's or circuit's minute whose active power stayed within this many watts
+ * (most of their day: off, or one load running on): its per-second values say
+ * nothing its minute row does not, so they are not kept and the app draws the
+ * minute at its average (docs/readings-1s.md, «Tomadas e circuitos»). The
+ * house's are always kept: they are what the appliances are recognised from.
+ */
+export const STEADY_W = 5;
+
+/** Whether the seconds read (nulls left out) span at most STEADY_W. */
+export function isSteady(power: readonly (number | null)[]): boolean {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of power) {
+    if (p === null) continue;
+    min = Math.min(min, p);
+    max = Math.max(max, p);
+  }
+  return max - min <= STEADY_W;
+}
+
+function toReading(minute: z.infer<typeof Minute>, keepSteady: boolean): MinuteReading {
   return {
     ts: minute.t,
     channel: minute.c,
@@ -143,7 +164,7 @@ function toReading(minute: z.infer<typeof Minute>): MinuteReading {
     pfAvgPct: minute.pf,
     apparentMaxVa: minute.p && minute.q ? apparentMax(minute.p, minute.q) : (minute.sx ?? null),
     seconds:
-      minute.p && minute.q && minute.u
+      minute.p && minute.q && minute.u && (keepSteady || !isSteady(minute.p))
         ? encodeSeconds({ power: minute.p, nonActive: minute.q, voltage: minute.u })
         : null,
   };
@@ -182,7 +203,7 @@ export async function ingest(
       minute.data.t <= now + FUTURE_TOLERANCE_SECONDS &&
       minute.data.t >= now - MAX_AGE_SECONDS
     ) {
-      readings.push(toReading(minute.data));
+      readings.push(toReading(minute.data, device.role === 'house'));
     }
   }
 

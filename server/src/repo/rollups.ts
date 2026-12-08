@@ -109,14 +109,29 @@ export async function rollUpDay(
   );
 }
 
-/** Deletes minutes and per-second values older than their retention. */
+/**
+ * Deletes minutes and per-second values older than their retention; the
+ * plugs' and circuits' (devices other than the whole house's) by their own,
+ * shorter one. Their quarter hours and days stay.
+ */
 export async function purgeReadings(
   sql: Sql,
   householdId: string,
   minutesBefore: number,
   secondsBefore: number,
+  plugs: { minutesBefore: number; secondsBefore: number },
 ): Promise<void> {
+  // By primary key: each plug's rows before the date, not a scan of the house's.
+  const plugIds = `device_id IN (SELECT id FROM devices WHERE household_id = ? AND role <> 'house')`;
   await sql.batch([
+    {
+      query: `DELETE FROM readings_1m WHERE ${plugIds} AND household_id = ? AND ts < ?`,
+      params: [householdId, householdId, plugs.minutesBefore],
+    },
+    {
+      query: `DELETE FROM readings_1s WHERE ${plugIds} AND household_id = ? AND ts < ?`,
+      params: [householdId, householdId, plugs.secondsBefore],
+    },
     {
       query: 'DELETE FROM readings_1m WHERE household_id = ? AND ts < ?',
       params: [householdId, minutesBefore],

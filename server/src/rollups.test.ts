@@ -312,6 +312,60 @@ describe('retention', () => {
   });
 });
 
+describe('retention of plugs and circuits', () => {
+  it("keeps their seconds 30 days and their minutes a year; the house's as before", async () => {
+    const plug = {
+      id: (
+        await createDevice(
+          sql,
+          { householdId, name: 'Cozinha', role: 'appliance', tokenHash: 'b'.repeat(64) },
+          0,
+        )
+      ).id,
+      householdId,
+    };
+    const now = at('2026-06-01T00:00:00Z');
+    for (const device of [{ id: deviceId, householdId }, plug]) {
+      await minute(now - 400 * DAY, { seconds: true }, device);
+      await minute(now - 31 * DAY, { seconds: true }, device);
+      await minute(now - 29 * DAY, { seconds: true }, device);
+    }
+    await runMaintenance(sql, now);
+    const rows = (table: string, id: string) =>
+      (
+        db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE device_id = ?`).get(id) as {
+          n: number;
+        }
+      ).n;
+    expect(rows('readings_1m', deviceId)).toBe(3);
+    expect(rows('readings_1s', deviceId)).toBe(2);
+    expect(rows('readings_1m', plug.id)).toBe(2);
+    expect(rows('readings_1s', plug.id)).toBe(1);
+    // The quarter hour of the purged minute (the first run rolls up its first week) stays.
+    expect(
+      db.prepare('SELECT COUNT(*) AS n FROM readings_15m WHERE meter = ?').get(`${plug.id}:0`),
+    ).toEqual({ n: 1 });
+  });
+
+  it('honours other periods for plugs', async () => {
+    const plug = {
+      id: (
+        await createDevice(
+          sql,
+          { householdId, name: 'Aquecedor', role: 'circuit', tokenHash: 'c'.repeat(64) },
+          0,
+        )
+      ).id,
+      householdId,
+    };
+    const now = at('2026-06-01T00:00:00Z');
+    await minute(now - 20 * DAY, { seconds: true }, plug);
+    await runMaintenance(sql, now, { plugRetention1mDays: 10, plugRetention1sDays: 5 });
+    expect(count('readings_1m')).toBe(0);
+    expect(count('readings_1s')).toBe(0);
+  });
+});
+
 it('records the database size', async () => {
   await runMaintenance(sql, at('2026-01-15T12:00:00Z'));
   expect(await getState(sql, STATE.databaseBytes)).toBeGreaterThan(0);

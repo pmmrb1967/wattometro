@@ -11,9 +11,10 @@
  *                              (repo/power.ts; ≤ 366 days); X-Truncated: 1 when there were more
  *   GET  /v1/seconds?meter&from&to → application/octet-stream, the per-second values of meter
  *                              'device:channel' in [from, to) (≤ 25 h) as records (repo/seconds.ts)
- *   GET  /v1/power/minutes?meter&from&to → {minutes: [[ts, peak]…]}: the minutes of meter
+ *   GET  /v1/power/minutes?meter&from&to → {minutes: [[ts, peak, avg]…]}: the minutes of meter
  *                              'device:channel' in [from, to) (≤ 25 h) without per-second values,
- *                              with their peak, VA (W without an apparent peak) (repo/power.ts)
+ *                              with their peak, VA (W without an apparent peak), and average
+ *                              active power, W (repo/power.ts)
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';

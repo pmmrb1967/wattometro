@@ -332,7 +332,16 @@ function Chart({ data, tariff }: { data: PowerDay; tariff: Tariff | null }) {
   );
 }
 
-export function PowerDayChart({ meter, tariff }: { meter: string; tariff: Tariff | null }) {
+export function PowerDayChart({
+  meter,
+  tariff,
+  plug = false,
+}: {
+  meter: string;
+  tariff: Tariff | null;
+  /** A plug or circuit: its steady minutes have no seconds on purpose (server/src/ingest.ts). */
+  plug?: boolean;
+}) {
   const { me } = useSession();
   const [today] = useState(lisbonToday);
   const days = useMemo(
@@ -358,7 +367,7 @@ export function PowerDayChart({ meter, tariff }: { meter: string; tariff: Tariff
           ? powerDay(
               decodeSecondsRecords(outcome.records),
               day,
-              peakOnly.ok ? peakOnly.minutes : [],
+              peakOnly.ok ? peakOnly.minutes.map(([ts, peak]) => [ts, peak] as const) : [],
             )
           : 'error',
       });
@@ -392,7 +401,7 @@ export function PowerDayChart({ meter, tariff }: { meter: string; tariff: Tariff
           {/* A new day starts on the whole day. */}
           <Chart key={day} data={data} tariff={tariff} />
           <p className="hint">{texts.caption}</p>
-          {data.peakOnlyMinutes > 0 && (
+          {data.peakOnlyMinutes > 0 && !plug && (
             <p className="hint">{texts.peakOnly(data.peakOnlyMinutes)}</p>
           )}
         </>

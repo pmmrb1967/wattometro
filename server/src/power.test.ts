@@ -232,7 +232,7 @@ describe('GET /v1/power/minutes', () => {
     const meter = `${households[0]!.deviceId}:0`;
     const response = await get(cookie, `/v1/power/minutes?meter=${meter}&from=${START}&to=${NOW}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ minutes: [[START + 60, 5000]] });
+    expect(await response.json()).toEqual({ minutes: [[START + 60, 5000, 5000]] });
 
     const other = `${households[1]!.deviceId}:0`;
     const theirs = await get(cookie, `/v1/power/minutes?meter=${other}&from=${START}&to=${NOW}`);

@@ -68,6 +68,8 @@ export default {
       await runMaintenance(sql, now, {
         retention1mDays: positiveInteger(env.RETENTION_1M_DAYS),
         retention1sDays: positiveInteger(env.RETENTION_1S_DAYS),
+        plugRetention1mDays: positiveInteger(env.PLUG_RETENTION_1M_DAYS),
+        plugRetention1sDays: positiveInteger(env.PLUG_RETENTION_1S_DAYS),
       });
       await syncOmie(sql, now);
       const vapid = vapidKeys(env);

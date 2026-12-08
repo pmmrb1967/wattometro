@@ -194,6 +194,9 @@ const minutes = () => db.prepare('SELECT * FROM readings_1m ORDER BY ts').all() 
 
 describe('the plug script', () => {
   it('sends each minute with its energy, power, voltage and per-second values', async () => {
+    // A steady load: the server keeps a plug's steady seconds only as the
+    // minute (server/src/ingest.ts); as the whole house's, to read what was sent.
+    await sql.run("UPDATE devices SET role = 'house' WHERE id = ?", deviceId);
     plug.run();
     await plug.advance(10 + 3 * 60 + 10);
     const stored = minutes();
@@ -265,6 +268,9 @@ describe('the plug script', () => {
   });
 
   it('gives a motor its non-active power from V × I', async () => {
+    // A steady load: the server keeps a plug's steady seconds only as the
+    // minute (server/src/ingest.ts); as the whole house's, to read what was sent.
+    await sql.run("UPDATE devices SET role = 'house' WHERE id = ?", deviceId);
     // 300 W at a power factor of 0.6: 500 VA, so 400 var.
     plug.power = () => 300;
     plug.apparentRatio = 1 / 0.6;

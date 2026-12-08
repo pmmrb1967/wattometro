@@ -69,20 +69,27 @@ export async function fetchPeakRecords(
   return failure(response, []);
 }
 
-const MinutePeaks = z.object({ minutes: z.array(z.tuple([int, int])) });
+// The average came later: a server without it gives the peak in its place.
+const MinutePeaks = z.object({ minutes: z.array(z.tuple([int, int]).rest(int)) });
 
 /**
  * GET /v1/power/minutes: a meter's minutes in [from, to) (≤ 25 h) without
- * per-second values, as [ts, peak VA (W without an apparent peak)].
+ * per-second values, as [ts, peak VA (W without an apparent peak), average W].
  */
 export async function fetchMinutesWithoutSeconds(
   meter: string,
   from: number,
   to: number,
-): Promise<{ ok: true; minutes: [number, number][] } | Failure> {
+): Promise<{ ok: true; minutes: [number, number, number][] } | Failure> {
   const query = new URLSearchParams({ meter, from: String(from), to: String(to) });
   const response = await send('GET', `/v1/power/minutes?${query}`);
-  if (response?.ok) return { ok: true, minutes: MinutePeaks.parse(await response.json()).minutes };
+  if (response?.ok) {
+    const { minutes } = MinutePeaks.parse(await response.json());
+    return {
+      ok: true,
+      minutes: minutes.map(([ts, peak, avg]): [number, number, number] => [ts, peak, avg ?? peak]),
+    };
+  }
   return failure(response, []);
 }
 

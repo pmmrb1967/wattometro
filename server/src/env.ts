@@ -25,6 +25,9 @@ export interface Env {
   /** Days of retention (rollups.ts has the defaults): minutes, and per-second values. */
   RETENTION_1M_DAYS?: string;
   RETENTION_1S_DAYS?: string;
+  /** The same for plugs and circuits (any device but the whole house's): shorter. */
+  PLUG_RETENTION_1M_DAYS?: string;
+  PLUG_RETENTION_1S_DAYS?: string;
   /** D1 size limit in MB, for the app's warning (500 on the free plan). */
   DATABASE_LIMIT_MB?: string;
   /** Rows D1 may read per UTC day, for the app's warning (5 000 000 on the free plan). */

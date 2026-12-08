@@ -341,8 +341,9 @@ export async function dayPeaks(
 
 /**
  * The minutes of a meter in [from, to) without per-second values (those
- * filled from the Shelly's own log, docs/shelly.md, or past the readings_1s
- * retention), with their peak: the apparent peak, else the active one. The
+ * filled from the Shelly's own log, docs/shelly.md, past the readings_1s
+ * retention, or a plug's steady minutes, ingest.ts), with their peak (the
+ * apparent peak, else the active one) and their average active power. The
  * day chart of "Potência" draws them where it has no seconds. Primary-key
  * ranges on both tables: a Lisbon day is at most 1500 rows of each.
  */
@@ -353,9 +354,9 @@ export async function minutesWithoutSeconds(
   channel: number,
   from: number,
   to: number,
-): Promise<[number, number][]> {
-  const rows = await sql.all<{ ts: number; peak: number }>(
-    `SELECT m.ts, COALESCE(m.apparent_max_va, m.power_max_w) AS peak
+): Promise<[number, number, number][]> {
+  const rows = await sql.all<{ ts: number; peak: number; avg: number }>(
+    `SELECT m.ts, COALESCE(m.apparent_max_va, m.power_max_w) AS peak, m.power_avg_w AS avg
      FROM readings_1m AS m
      WHERE m.device_id = ? AND m.channel = ? AND m.ts >= ? AND m.ts < ? AND m.household_id = ?
        AND NOT EXISTS (
@@ -369,5 +370,5 @@ export async function minutesWithoutSeconds(
     to,
     householdId,
   );
-  return rows.map((row) => [row.ts, row.peak]);
+  return rows.map((row) => [row.ts, row.peak, row.avg]);
 }
