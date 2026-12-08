@@ -8,8 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
 const PAGES: [path: string, heading: RegExp][] = [
   ['/', /Casa de exemplo/],
   ['/consumo', /^Consumo$/],
-  ['/consumo/relatorio', /Relatório/],
-  ['/consumo/aparelhos', /Aparelhos/],
+  ['/consumo/relatorio', /^Consumo$/],
+  ['/consumo/aparelhos', /^Consumo$/],
   ['/equipamentos', /Equipamentos/],
   ['/potencia', /Potência contratada/],
   ['/potencia/picos', /Potência contratada/],

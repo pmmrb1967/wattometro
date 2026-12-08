@@ -97,6 +97,7 @@ export const qualityTexts = {
       excluded: (count: number) =>
         `${count} ${count === 1 ? 'excluído' : 'excluídos'} por falha de energia`,
       meets: 'cumpre',
+      fails: 'não cumpre',
       failsBand: 'mais de 5 % fora de 230 V ± 10 %',
       failsLimits: 'valores fora de − 15 % / + 10 %',
       episodesTitle: 'Episódios fora de 230 V ± 10 % (valores de cada minuto)',

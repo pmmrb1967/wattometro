@@ -4,7 +4,7 @@
  * and episodes outside the band. Printed (or saved as PDF) it is a factual report
  * to attach to a complaint: dates, values and the sources of the limits.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   mondayOf,
   outagesFromBoots,
@@ -90,11 +90,15 @@ function ZoneSection({
   }
 
   return (
-    <section className="card form">
-      <h2>{texts.zone.title}</h2>
-      <p className="print-only">{zone ? texts.zone.options[zone] : texts.outages.noZone}</p>
+    <div className="form zone-field">
+      <p className="print-only">
+        {texts.zone.title}: {zone ? texts.zone.options[zone] : texts.outages.noZone}
+      </p>
       <label className="no-print">
-        {texts.zone.label}
+        <span className="has-info">
+          {texts.zone.title}
+          <InfoTip text={texts.zone.hint} inline />
+        </span>
         <select
           value={zone ?? ''}
           disabled={status.kind === 'busy'}
@@ -107,12 +111,11 @@ function ZoneSection({
             </option>
           ))}
         </select>
-        <span className="hint">{texts.zone.hint}</span>
       </label>
       <div className="no-print">
         <StatusLine status={status} />
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -155,18 +158,31 @@ function CompensationLines({ compensation }: { compensation: Compensation }) {
   );
 }
 
+/** A week's verdict as a mark, its word on hover and for screen readers. */
+function ResultMark({ ok }: { ok: boolean }) {
+  const word = ok ? texts.voltage.meets : texts.voltage.fails;
+  return (
+    <span className="result-mark" role="img" aria-label={word} title={word}>
+      {ok ? '✓' : '✗'}
+    </span>
+  );
+}
+
 function OutagesSection({
   outages,
   zone,
   year,
   contract,
   onExclude,
+  zoneField,
 }: {
   outages: Outage[] | null;
   zone: QualityZone | null;
   year: number;
   contract: Contract;
   onExclude: (outage: Outage, excluded: boolean) => void;
+  /** The zone's choice: it sets the standard the outages are measured against. */
+  zoneField: ReactNode;
 }) {
   const inYear = (outages ?? []).filter((outage) => lisbonParts(outage.start).year === year);
   const summary = yearSummary(outages ?? [], year, zone);
@@ -183,6 +199,7 @@ function OutagesSection({
             <li>{texts.outages.short(summary.shortCount)}</li>
             {summary.excludedCount > 0 && <li>{texts.outages.excluded(summary.excludedCount)}</li>}
           </ul>
+          {zoneField}
           {zone && summary.standard ? (
             <>
               <p>
@@ -314,12 +331,19 @@ function MeterVoltage({
                   className={week.meetsBand && week.meetsLimits ? 'success' : 'error'}
                   data-label={columns.result}
                 >
-                  {[
-                    !week.meetsBand && texts.voltage.failsBand,
-                    !week.meetsLimits && texts.voltage.failsLimits,
-                  ]
-                    .filter(Boolean)
-                    .join('; ') || texts.voltage.meets}
+                  {week.meetsBand && week.meetsLimits ? (
+                    <ResultMark ok />
+                  ) : (
+                    <>
+                      <ResultMark ok={false} />{' '}
+                      {[
+                        !week.meetsBand && texts.voltage.failsBand,
+                        !week.meetsLimits && texts.voltage.failsLimits,
+                      ]
+                        .filter(Boolean)
+                        .join('; ')}
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
@@ -738,7 +762,7 @@ export function Quality() {
       </div>
       <div className="no-print">
         <h1>{texts.title}</h1>
-        <p className="hint">{texts.intro}</p>
+        <p className="lead">{texts.intro}</p>
       </div>
       <StatusLine status={status} />
 
@@ -756,20 +780,21 @@ export function Quality() {
             year={year}
             contract={contract}
             onExclude={(outage, excluded) => void exclude(outage, excluded)}
+            zoneField={<ZoneSection zone={zone} onChange={setZone} />}
           />
           <VoltageSection data={data} weeks={weeks} onWeeks={setWeeks} outages={outages ?? []} />
-          <ZoneSection zone={zone} onChange={setZone} />
 
           <ComplaintSection grounds={grounds} house={me.householdName} zone={zone} />
 
-          <section className="card">
-            <h2>{texts.sourcesTitle}</h2>
-            <ul className="hint caveats">
-              {texts.sources.map((source) => (
-                <li key={source}>{source}</li>
-              ))}
-            </ul>
-          </section>
+          <div className="page-how">
+            <HowItWorks summary={texts.sourcesTitle}>
+              <ul className="hint caveats">
+                {texts.sources.map((source) => (
+                  <li key={source}>{source}</li>
+                ))}
+              </ul>
+            </HowItWorks>
+          </div>
 
           <section className="card no-print">
             <p className="hint">{texts.printHint}</p>

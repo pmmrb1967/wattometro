@@ -17,7 +17,7 @@ export function Appliances() {
   const energy = useHouseholdEnergy();
   return (
     <>
-      <h1>{texts.title}</h1>
+      <h1>{t.consumption.title}</h1>
       <ConsumptionTabs appliances />
       <p className="lead">{texts.intro}</p>
       <p>

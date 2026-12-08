@@ -259,22 +259,59 @@ function Amount({ cents }: { cents: number }) {
   );
 }
 
+type TagKind = 'gas' | 'loyalty' | 'services' | 'indexed';
+
+/** Outline icons for the tags (24×24, stroke follows the text colour). */
+const TAG_PATHS: Record<TagKind, string[]> = {
+  // Flame
+  gas: ['M12 22a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-3 5-3 8a6 6 0 0 0 6 6z'],
+  // Padlock
+  loyalty: ['M6 11h12v10H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'],
+  // A plus in a box: a service that comes with the offer
+  services: ['M4 4h16v16H4z', 'M12 8v8M8 12h8'],
+  // A rising and falling line: the price follows the market
+  indexed: ['M3 17l5-6 4 3 5-7 4 4', 'M3 21h18'],
+};
+
+function TagIcon({ kind }: { kind: TagKind }) {
+  return (
+    <svg
+      className="tag-icon"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {TAG_PATHS[kind].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 /** What sets an offer apart, as tags: gas, loyalty, services, indexed prices. */
-function offerTags(result: OfferResult, alsoGas: boolean): string[] {
+function offerTags(result: OfferResult, alsoGas: boolean): [TagKind, string][] {
   const { offer } = result;
   const tags = texts.tags;
-  const list: (string | false)[] = [
-    alsoGas ? tags.alsoGas : offer.supply === 'DUAL' && tags.dual,
-    offer.loyalty && tags.loyalty,
-    offer.servicesPerYearWithVat > 0 && tags.services,
-    offer.indexedPrices &&
-      (result.adjusted
+  const list: ([TagKind, string] | false)[] = [
+    alsoGas ? ['gas', tags.alsoGas] : offer.supply === 'DUAL' && ['gas', tags.dual],
+    offer.loyalty && ['loyalty', tags.loyalty],
+    offer.servicesPerYearWithVat > 0 && ['services', tags.services],
+    offer.indexedPrices && [
+      'indexed',
+      result.adjusted
         ? tags.dynamic
         : indexedKind(offer) === 'average'
           ? tags.average
-          : tags.indexed),
+          : tags.indexed,
+    ],
   ];
-  return list.filter((tag): tag is string => tag !== false);
+  return list.filter((tag): tag is [TagKind, string] => tag !== false);
 }
 
 /** One offer: name, supplier and option, the year, the saving, prices, tags and its page. */
@@ -299,8 +336,11 @@ function OfferCard({ result, alsoGas }: ShownOffer) {
       <PriceLine fixedPerDay={result.fixedPerDay} energyPrices={result.energyPrices} />
       {tags.length > 0 && (
         <ul className="offer-tags">
-          {tags.map((tag) => (
-            <li key={tag}>{tag}</li>
+          {tags.map(([kind, tag]) => (
+            <li key={tag}>
+              <TagIcon kind={kind} />
+              {tag}
+            </li>
           ))}
         </ul>
       )}

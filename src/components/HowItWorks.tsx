@@ -6,10 +6,10 @@
 import type { ReactNode } from 'react';
 import { t } from '../i18n/pt-PT';
 
-export function HowItWorks({ children }: { children: ReactNode }) {
+export function HowItWorks({ children, summary }: { children: ReactNode; summary?: string }) {
   return (
     <details className="how">
-      <summary>{t.howItWorks}</summary>
+      <summary>{summary ?? t.howItWorks}</summary>
       {children}
     </details>
   );

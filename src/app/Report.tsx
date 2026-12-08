@@ -31,6 +31,7 @@ import { dayBars, noon, SHORT_DAY, usedPeriods } from './chart-bars';
 import { useHouseholdEnergy } from './household-energy';
 import { HOUSE_METER, meterLabel, shellySeriesName } from './meters';
 import { MeterSelect } from './MeterSelect';
+import { HowItWorks } from '../components/HowItWorks';
 import { ExplainButton } from './Explain';
 import { ConsumptionTabs } from './ConsumptionTabs';
 import { useSession } from './session';
@@ -154,7 +155,7 @@ export function Report() {
   if (error) {
     return (
       <>
-        <h1>{texts.title}</h1>
+        <h1>{t.consumption.title}</h1>
         {tabs}
         <p className="error">{error}</p>
       </>
@@ -163,7 +164,7 @@ export function Report() {
   if (meters === null || (meter && !quarters)) {
     return (
       <>
-        <h1>{texts.title}</h1>
+        <h1>{t.consumption.title}</h1>
         {tabs}
         <p className="hint">{t.loading}</p>
       </>
@@ -172,7 +173,7 @@ export function Report() {
   if (!month || !report) {
     return (
       <>
-        <h1>{texts.title}</h1>
+        <h1>{t.consumption.title}</h1>
         {tabs}
         <p>
           {t.tariffs.noData} <Link to="/definicoes#dados">{t.tariffs.toSettings}</Link>
@@ -188,13 +189,23 @@ export function Report() {
     eredes: t.consumption.charts.eredesSeries,
     shelly: shellySeriesName(energy.houseShelly, devices),
   };
+  const notes = (
+    <ul className="hint caveats">
+      <li>{texts.notes.source(source)}</li>
+      <li>{texts.notes.comparison}</li>
+      <li>{texts.notes.estimate}</li>
+      <li>{texts.notes.rules}</li>
+    </ul>
+  );
   return (
     <>
       <div className="print-only report-head">
         <p>{texts.household(me.householdName)}</p>
         <p>{texts.generated(generated)}</p>
       </div>
-      <h1>{texts.heading(monthName(month))}</h1>
+      {/* On screen the page is one of Consumo's tabs; on paper, the month's report. */}
+      <h1 className="no-print">{t.consumption.title}</h1>
+      <h1 className="print-only">{texts.heading(monthName(month))}</h1>
       {tabs}
 
       <section className="card form no-print">
@@ -368,43 +379,40 @@ export function Report() {
         )}
       </section>
 
-      <section className="card">
-        <h2>{texts.baseloadTitle}</h2>
-        {report.baseload ? (
-          <>
-            <p className="big">{formatPower(report.baseload.watts)}</p>
-            {report.baseload.cents !== null && (
-              <p>{texts.baseloadCost(formatCents(report.baseload.cents))}</p>
-            )}
-          </>
-        ) : (
-          <p className="hint">{t.consumption.baseload.noNights}</p>
-        )}
+      {/* Two figures of the month side by side: each would be a short card of its own. */}
+      <section className="card stat-pair">
+        <div>
+          <h2>{texts.baseloadTitle}</h2>
+          {report.baseload ? (
+            <>
+              <p className="big">{formatPower(report.baseload.watts)}</p>
+              {report.baseload.cents !== null && (
+                <p>{texts.baseloadCost(formatCents(report.baseload.cents))}</p>
+              )}
+            </>
+          ) : (
+            <p className="hint">{t.consumption.baseload.noNights}</p>
+          )}
+        </div>
+        <div>
+          <h2>{texts.peakTitle}</h2>
+          {report.peak && (
+            <>
+              <p className="big">{formatPower(report.peak.watts)}</p>
+              <p>
+                {texts.peakWhen(formatLisbonDateTime(report.peak.ts))}
+                {tariff ? ` ${texts.peakContracted(formatKva(tariff.powerVa))}` : ''}
+              </p>
+            </>
+          )}
+        </div>
+        {report.peak && <p className="hint">{texts.peakHint}</p>}
       </section>
 
-      <section className="card">
-        <h2>{texts.peakTitle}</h2>
-        {report.peak && (
-          <>
-            <p className="big">{formatPower(report.peak.watts)}</p>
-            <p>
-              {texts.peakWhen(formatLisbonDateTime(report.peak.ts))}
-              {tariff ? ` ${texts.peakContracted(formatKva(tariff.powerVa))}` : ''}
-            </p>
-            <p className="hint">{texts.peakHint}</p>
-          </>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>{texts.notesTitle}</h2>
-        <ul className="hint caveats">
-          <li>{texts.notes.source(source)}</li>
-          <li>{texts.notes.comparison}</li>
-          <li>{texts.notes.estimate}</li>
-          <li>{texts.notes.rules}</li>
-        </ul>
-      </section>
+      {/* The notes behind "Como é calculado", as on the other pages (open on paper). */}
+      <div className="page-how">
+        <HowItWorks>{notes}</HowItWorks>
+      </div>
     </>
   );
 }

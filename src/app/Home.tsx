@@ -123,7 +123,7 @@ function TodayBoxes({ meter, tariff }: { meter: Meter; tariff: Tariff | null | u
   return (
     <section className="actions" aria-label={t.now.today}>
       {cost}
-      <Link to="/potencia" className="action">
+      <Link to="/potencia/picos" className="action">
         <span className="action-title">{t.now.peak}</span>
         <ActionValue
           value={today.powerMaxW === null ? t.now.nothing : formatPower(today.powerMaxW)}

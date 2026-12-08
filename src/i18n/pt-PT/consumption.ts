@@ -125,7 +125,6 @@ export const consumptionTexts = {
     },
   },
   report: {
-    title: 'Relatório do mês',
     heading: (month: string) => `Relatório de ${month}`,
     household: (name: string) => `Casa: ${name}`,
     generated: (when: string) => `Gerado pelo Wattómetro em ${when}`,
@@ -172,7 +171,6 @@ export const consumptionTexts = {
       simpleTariff:
         'Tens a opção simples. Com o teu consumo real, o bi-horário ou outra oferta podem sair mais baratos.',
     },
-    notesTitle: 'Notas',
     notes: {
       source: (meter: string) => `Consumos de: ${meter}.`,
       comparison:
