@@ -25,6 +25,11 @@ export const settingsTexts = {
     peakAnd: ' e ',
     peakSwitchOff: (loads: string, after: string, limit: string) =>
       `Desligar ${loads} baixava para cerca de ${after}, abaixo de ${limit}.`,
+    shedOffTitle: (name: string) => `Desliguei ${name}`,
+    shedOffBody: (time: string, power: string, peak: string, limit: string) =>
+      `Às ${time} a casa chegou a ${peak}, acima de ${limit}, onde o contador começa a contar para cortar. A tomada estava a gastar ${power}. Volto a ligá-la quando houver folga.`,
+    shedOnTitle: (name: string) => `Voltei a ligar ${name}`,
+    shedOnBody: (time: string) => `Às ${time} já havia folga na potência.`,
     databaseTitle: 'Base de dados perto do limite diário',
     databaseBody: (percent: number, resetsAt: string) =>
       `Hoje já se leram ${percent} % das linhas que o plano gratuito da Cloudflare permite por dia. Aos 100 %, a app deixa de gravar até às ${resetsAt}.`,
@@ -355,6 +360,15 @@ export const settingsTexts = {
       },
       roleHint:
         'Só a casa inteira conta para o consumo da casa, a potência contratada, a qualidade da tensão e os avisos. Os circuitos e as tomadas aparecem à parte.',
+      switching: 'Ligar e desligar pela app',
+      keepOn: 'Tem ligado um aparelho que não deve ser interrompido',
+      keepOnNote: 'Qual (opcional)',
+      keepOnPlaceholder: 'Arca congeladora',
+      canShed: 'Pode ser desligada automaticamente perto do corte',
+      switchingHint:
+        'Perto do corte do contador (1,2 × a potência contratada), a app desliga as tomadas marcadas, a que gasta mais primeiro, e volta a ligá-las quando houver folga, pelo menos 5 minutos depois. Demora até cerca de 2 minutos: evita cortes por excessos moderados, não por um excesso muito grande. Precisa do script plug-0.2.0 na tomada. Uma tomada que não deve ser interrompida nunca é desligada sozinha, e a app pede confirmação antes de a desligares.',
+      shedShort: 'desliga-se sozinha perto do corte',
+      keepOnShort: (note: string | null) => (note ? `não interromper: ${note}` : 'não interromper'),
       save: 'Guardar',
       cancel: 'Cancelar',
       remove: 'Remover',

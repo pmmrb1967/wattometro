@@ -8,7 +8,13 @@
 // it reads switch:0, every minute it closes the minute and queues it, and it
 // sends the queue to POST /v1/ingest (payload format 1, server/src/ingest.ts).
 // It sends no boot time: an outage is the panel's Shelly to tell (docs/voltage.md).
-// Never switches the plug: that is for a later phase (planning/plan.md).
+//
+// Switching (plug-0.2.0, docs/shelly.md "Ligar e desligar"): every request says
+// whether the relay is on ("o") and which order it last applied ("k"); the
+// answer may bring an order, cmd: {id, on}, from the app (the user, or the
+// automatic cut near the meter's limit). Each id is applied once, and kept in
+// KVS (wattometro_cmd) across restarts, so a button pressed on the plug
+// afterwards is never undone by an old order. The script decides nothing.
 //
 // Configuration (KVS, set once; restart the script after changing it). With an
 // underscore: the Plug M Gen3 on firmware 2.2.0 refuses keys with dots
@@ -22,7 +28,7 @@
 //
 // Conservative JavaScript on purpose: the Shelly interpreter is a subset.
 
-let SCRIPT_VERSION = 'plug-0.1.1';
+let SCRIPT_VERSION = 'plug-0.2.0';
 let FORMAT = 1;
 // Sizing as for the EM Gen3 (shelly/wattometro.js): a request needs about
 // SEND_OVERHEAD + SEND_FACTOR × body bytes at its peak.
@@ -42,7 +48,9 @@ let CLOCK_TOLERANCE = 60;
 let CLOCK_JUMP = 30;
 let CHANNEL = 0;
 
-let cfg = { url: null, token: null, seconds: null };
+let cfg = { url: null, token: null, seconds: null, cmd: null };
+let applied = 0; // the id of the last order applied (0: none yet)
+let applying = false;
 let INSTALLED = { url: '', token: '' };
 let INSTALLED_SECONDS = null;
 let info = Shelly.getDeviceInfo();
@@ -70,6 +78,28 @@ function emptySeries() {
   let series = [];
   for (let i = 0; i < 60; i++) series.push(null);
   return series;
+}
+
+function relayOn() {
+  let s = Shelly.getComponentStatus('switch', CHANNEL);
+  return s && typeof s.output === 'boolean' ? s.output : null;
+}
+
+// An order from the app: applied once per id, then remembered.
+function applyOrder(cmd) {
+  if (!cmd || typeof cmd.id !== 'number' || typeof cmd.on !== 'boolean') return;
+  if (cmd.id === applied || applying) return;
+  applying = true;
+  Shelly.call('Switch.Set', { id: CHANNEL, on: cmd.on }, function (result, errorCode) {
+    applying = false;
+    if (errorCode !== 0) {
+      print('wattometro: switch failed:', errorCode);
+      return;
+    }
+    applied = cmd.id;
+    print('wattometro: order', cmd.id, cmd.on ? 'on' : 'off');
+    Shelly.call('KVS.Set', { key: 'wattometro_cmd', value: String(cmd.id) });
+  });
 }
 
 function energyFloor() {
@@ -236,6 +266,7 @@ function followServerClock(body) {
   }
   if (!answer) return;
   if (answer.rejected > 0) print('wattometro: server rejected', answer.rejected, 'minutes');
+  applyOrder(answer.cmd);
   if (typeof answer.now !== 'number') return;
   let off = answer.now - sentRaw;
   let next = Math.abs(off) > CLOCK_TOLERANCE ? off : 0;
@@ -248,11 +279,14 @@ function maybeSend(now) {
   let free = memoryFree();
   let budget = MAX_BODY;
   if (free !== null) budget = Math.min(MAX_BODY, Math.floor((free - SEND_OVERHEAD) / SEND_FACTOR));
+  let relay = relayOn();
   let head =
     '{"v":' +
     FORMAT +
     ',"sv":' +
     JSON.stringify(SCRIPT_VERSION) +
+    (relay === null ? '' : ',"o":' + (relay ? 'true' : 'false')) +
+    (applied > 0 ? ',"k":' + applied : '') +
     ',"m":' +
     JSON.stringify(info.model) +
     ',"fw":' +
@@ -319,7 +353,8 @@ function loadConfig(keys, done) {
   });
 }
 
-loadConfig(['url', 'token', 'seconds'], function () {
+loadConfig(['url', 'token', 'seconds', 'cmd'], function () {
+  if (cfg.cmd !== null) applied = Math.max(0, Math.floor(Number(cfg.cmd)) || 0);
   if (!cfg.url && INSTALLED.url) cfg.url = INSTALLED.url;
   if (!cfg.token && INSTALLED.token) cfg.token = INSTALLED.token;
   if (cfg.seconds === null && INSTALLED_SECONDS !== null) cfg.seconds = INSTALLED_SECONDS;

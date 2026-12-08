@@ -135,6 +135,12 @@ describe('devices', () => {
           scriptVersion: null,
           createdAt: clock,
           lastSeenAt: null,
+          canShed: false,
+          keepOn: false,
+          keepOnNote: null,
+          relayOn: null,
+          lastPowerW: null,
+          command: null,
         },
       ],
     });

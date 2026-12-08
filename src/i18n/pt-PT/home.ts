@@ -35,6 +35,19 @@ export const homeTexts = {
       today: 'hoje',
       costNote:
         'O que a energia de hoje deste aparelho acrescentou à fatura, com o teu tarifário: energia, taxas por kWh e IVA. A potência contratada paga-se na mesma.',
+      on: 'Ligada',
+      off: 'Desligada',
+      turningOn: 'A ligar…',
+      turningOff: 'A desligar…',
+      turnOn: 'Ligar',
+      turnOff: 'Desligar',
+      turnOnLabel: (name: string) => `Ligar ${name}`,
+      turnOffLabel: (name: string) => `Desligar ${name}`,
+      keepOnConfirm: (name: string, note: string | null) =>
+        `${name} tem ligado ${note ? `"${note}"` : 'um aparelho'}, que não deve ser interrompido. Desligar mesmo assim?`,
+      shedAt: (time: string) => `Desligada pela app às ${time}, perto do corte`,
+      pendingNote: 'A ordem chega à tomada com o envio do minuto seguinte: até cerca de 1 minuto.',
+      switchFailed: 'Não foi possível enviar a ordem. Tenta outra vez.',
     },
     databaseNear: (used: number, limit: number) =>
       `A base de dados está a ${used} MB de ${limit} MB. É preciso libertar espaço em breve.`,

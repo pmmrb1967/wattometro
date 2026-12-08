@@ -5,11 +5,15 @@
  *   GET  /v1/devices           → {devices: DeviceView[]} (not revoked)
  *   POST /v1/devices           {name, role?} → 201 {device: DeviceView, token} (the token is never
  *                              shown again; role 'house' by default: src/domain/device-role.ts)
- *   PUT    /v1/devices/:id     {name, role?} → 204, renamed, and its role changed when given (the
- *                              token stays)
+ *   PUT    /v1/devices/:id     {name, role?, canShed?, keepOn?, keepOnNote?} → 204, renamed, and
+ *                              what else is given changed (the token stays; keepOn clears canShed)
+ *   POST   /v1/devices/:id/switch {on} → 202: an order for a plug's or circuit's relay, sent
+ *                              in the answer to its next POST /v1/ingest (repo/switches.ts); 404
+ *                              for the house's Shelly or another household's device
  *   DELETE /v1/devices/:id     → 204, the device's token stops working
  *   POST /v1/ingest            Authorization: Bearer <device token>; payload in ingest.ts →
- *                              {stored, duplicates, rejected, now}; 400, 401, 413, 429 (Retry-After)
+ *                              {stored, duplicates, rejected, now, cmd?: {id, on}}; 400, 401, 413,
+ *                              429 (Retry-After)
  *   GET  /v1/ingest/missing?c&from&to&limit?  Authorization: Bearer <device token> →
  *                              {missing: [[start, end)…], now}: the minutes of channel c in
  *                              [from, to) (whole minutes, ≤ 11 days) not stored, the oldest
@@ -30,14 +34,29 @@ import {
   type Device,
 } from '../repo/devices';
 import { missingMinutes } from '../repo/readings';
+import { listCommands, orderSwitch, type SwitchCommand } from '../repo/switches';
+import { shedAfterIngest } from '../shed';
 import { epoch, type AppEnv, type RouteContext } from './context';
 
 export const MAX_DEVICE_NAME = 60;
 
+export const MAX_KEEP_ON_NOTE = 80;
+
 const DeviceBody = z.object({
   name: z.string().trim().min(1).max(MAX_DEVICE_NAME),
   role: z.enum(DEVICE_ROLES).optional(),
+  canShed: z.boolean().optional(),
+  keepOn: z.boolean().optional(),
+  keepOnNote: z
+    .string()
+    .trim()
+    .max(MAX_KEEP_ON_NOTE)
+    .transform((note) => (note === '' ? null : note))
+    .nullable()
+    .optional(),
 });
+
+const SwitchBody = z.object({ on: z.boolean() });
 
 /** The Shelly keeps "at least 10 days" of minutes (docs/shelly.md, "Registo interno"). */
 export const MAX_MISSING_SPAN = 11 * 86_400;
@@ -51,7 +70,17 @@ const MissingQuery = z
   })
   .refine(({ from, to }) => from < to && to - from <= MAX_MISSING_SPAN);
 
-const deviceView = (device: Device) => ({
+const commandView = (command: SwitchCommand | undefined) =>
+  command
+    ? {
+        on: command.turnOn,
+        source: command.source,
+        createdAt: command.createdAt,
+        doneAt: command.doneAt,
+      }
+    : null;
+
+const deviceView = (device: Device, command?: SwitchCommand) => ({
   id: device.id,
   name: device.name,
   role: device.role,
@@ -60,6 +89,8 @@ const deviceView = (device: Device) => ({
   scriptVersion: device.scriptVersion,
   createdAt: device.createdAt,
   lastSeenAt: device.lastSeenAt,
+  ...device.switching,
+  command: commandView(command),
 });
 
 const BEARER = /^Bearer (\S{1,200})$/;
@@ -69,8 +100,32 @@ export function devicesRoutes(
   { config, now, requireUser, body }: RouteContext,
 ): void {
   app.get('/v1/devices', requireUser, async (c) => {
-    const devices = await listDevices(config.sql, c.get('user').householdId);
-    return c.json({ devices: devices.filter((d) => d.revokedAt === null).map(deviceView) });
+    const householdId = c.get('user').householdId;
+    const [devices, commands] = await Promise.all([
+      listDevices(config.sql, householdId),
+      listCommands(config.sql, householdId),
+    ]);
+    const byDevice = new Map(commands.map((command) => [command.deviceId, command]));
+    return c.json({
+      devices: devices
+        .filter((d) => d.revokedAt === null)
+        .map((device) => deviceView(device, byDevice.get(device.id))),
+    });
+  });
+
+  // A plug's or circuit's relay, ordered by the user: it reaches the plug with its next minute.
+  app.post('/v1/devices/:id/switch', requireUser, async (c) => {
+    const parsed = await body(c, SwitchBody);
+    if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const ordered = await orderSwitch(
+      config.sql,
+      c.get('user').householdId,
+      c.req.param('id'),
+      { turnOn: parsed.data.on, source: 'user' },
+      now(),
+    );
+    if (!ordered) return c.json({ error: 'not_found' }, 404);
+    return c.body(null, 202);
   });
 
   app.post('/v1/devices', requireUser, async (c) => {
@@ -138,9 +193,17 @@ export function devicesRoutes(
       requestsPerMinute: config.ingestRequestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE,
     });
     if (outcome.ok) {
-      const { stored, duplicates, rejected } = outcome;
+      const { stored, duplicates, rejected, latest, command } = outcome;
+      // The house's minute may switch sheddable plugs off or back on (shed.ts).
+      if (latest) await shedAfterIngest(config.sql, device, latest, at);
       // The server's clock: the script corrects its own when it is off (shelly/wattometro.js).
-      return c.json({ stored, duplicates, rejected, now: at });
+      return c.json({
+        stored,
+        duplicates,
+        rejected,
+        now: at,
+        ...(command ? { cmd: command } : {}),
+      });
     }
     if (outcome.status === 429) {
       c.header('Retry-After', String(outcome.retryAfter));

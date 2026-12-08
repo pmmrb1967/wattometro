@@ -12,6 +12,12 @@ const device = (id: string, name: string, role: Device['role'] = 'house'): Devic
   scriptVersion: null,
   createdAt: 0,
   lastSeenAt: null,
+  canShed: false,
+  keepOn: false,
+  keepOnNote: null,
+  relayOn: null,
+  lastPowerW: null,
+  command: null,
 });
 
 describe('shellySeriesName', () => {

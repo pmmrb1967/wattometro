@@ -5,7 +5,14 @@ import { Link } from 'react-router';
 import { t } from '../i18n/pt-PT';
 import { formatLisbonDateTime } from '../lib/time';
 import { DEVICE_ROLES, type DeviceRole } from '../domain/device-role';
-import { createDevice, fetchDevices, revokeDevice, updateDevice, type Device } from './api';
+import {
+  createDevice,
+  fetchDevices,
+  revokeDevice,
+  updateDevice,
+  type Device,
+  type DeviceChange,
+} from './api';
 import { SOURCE_URL } from './build-info';
 import { failureText, useSession } from './session';
 import { StatusLine, type Status } from './StatusLine';
@@ -46,11 +53,57 @@ function RoleSelect({ value }: { value?: DeviceRole }) {
   );
 }
 
-/** The form's name and role. */
-function readDevice(form: HTMLFormElement): { name: string; role: DeviceRole } {
+/** The form's name and role, and how the app may switch it when the form says. */
+function readDevice(form: HTMLFormElement): DeviceChange {
   const data = new FormData(form);
   const role = DEVICE_ROLES.find((item) => item === data.get('role')) ?? 'house';
-  return { name: String(data.get('name')).trim(), role };
+  const change: DeviceChange = { name: String(data.get('name')).trim(), role };
+  if (data.has('switching')) {
+    const keepOn = data.get('keepOn') === 'on';
+    change.keepOn = keepOn;
+    change.keepOnNote = keepOn ? String(data.get('keepOnNote') ?? '').trim() || null : null;
+    change.canShed = !keepOn && data.get('canShed') === 'on';
+  }
+  return change;
+}
+
+/**
+ * A plug's or circuit's switching (docs/shelly.md, "Ligar e desligar"): an
+ * appliance not to interrupt is never shed, so that box goes off with it.
+ */
+function SwitchingFields({ device }: { device: Device }) {
+  const [keepOn, setKeepOn] = useState(device.keepOn);
+  return (
+    <fieldset className="device-switching">
+      <legend>{texts.switching}</legend>
+      <input type="hidden" name="switching" value="1" />
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          name="keepOn"
+          checked={keepOn}
+          onChange={(event) => setKeepOn(event.target.checked)}
+        />
+        <span>{texts.keepOn}</span>
+      </label>
+      {keepOn && (
+        <label>
+          {texts.keepOnNote}
+          <input
+            name="keepOnNote"
+            defaultValue={device.keepOnNote ?? ''}
+            maxLength={80}
+            placeholder={texts.keepOnPlaceholder}
+          />
+        </label>
+      )}
+      <label className="checkbox">
+        <input type="checkbox" name="canShed" defaultChecked={device.canShed} disabled={keepOn} />
+        <span>{texts.canShed}</span>
+      </label>
+      <p className="hint">{texts.switchingHint}</p>
+    </fieldset>
+  );
 }
 
 function DeviceItem({
@@ -61,7 +114,7 @@ function DeviceItem({
   device: Device;
   onRemove: () => void;
   /** Resolves to an error text, or null once saved. */
-  onRename: (change: { name: string; role: DeviceRole }) => Promise<string | null>;
+  onRename: (change: DeviceChange) => Promise<string | null>;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -89,6 +142,7 @@ function DeviceItem({
           </label>
           <RoleSelect value={device.role} />
           <p className="hint">{texts.roleHint}</p>
+          {device.role !== 'house' && <SwitchingFields device={device} />}
           <StatusLine status={status} />
           <div className="actions">
             <button type="submit" className="primary" disabled={status.kind === 'busy'}>
@@ -108,6 +162,12 @@ function DeviceItem({
       <div>
         <strong>{device.name}</strong>{' '}
         <span className="hint">· {texts.roleShort[device.role]}</span>
+        {device.role !== 'house' && (device.keepOn || device.canShed) && (
+          <span className="hint">
+            {' · '}
+            {device.keepOn ? texts.keepOnShort(device.keepOnNote) : texts.shedShort}
+          </span>
+        )}
         <p className="hint">
           {device.lastSeenAt === null
             ? texts.neverSeen
@@ -166,10 +226,7 @@ export function DevicesSection() {
     setCreated({ name: outcome.device.name, token: outcome.token });
   }
 
-  async function rename(
-    device: Device,
-    change: { name: string; role: DeviceRole },
-  ): Promise<string | null> {
+  async function rename(device: Device, change: DeviceChange): Promise<string | null> {
     const outcome = await updateDevice(device.id, change);
     if (!outcome.ok) {
       const text = failureText(outcome, texts.invalid);

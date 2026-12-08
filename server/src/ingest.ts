@@ -8,12 +8,17 @@
  *
  * Payload, format 1 (short keys: the Shelly sends at most 8192 bytes per request):
  *   {v: 1, sv: script version, m?: model, fw?: firmware, b?: boot time (epoch s, script
- *    0.2.0+, for outages: docs/voltage.md), min: [Minute, …]}
+ *    0.2.0+, for outages: docs/voltage.md), o?: the relay is on (plug script plug-0.2.0+),
+ *    k?: the id of the last order applied (the same), min: [Minute, …]}
  *   Minute = {t: start (epoch s, multiple of 60), c: channel, n: seconds with a reading,
  *             e: Wh, pa/pn/px: W avg/min/max, va/vn/vx: dV avg/min/max, pf: ΣP/ΣS %,
  *             p?, q?, u?: 60 × (int | null), active W, non-active var, dV,
  *             sx?: highest apparent power VA, for a minute without p/q/u (taken from the
  *             Shelly's own minute log, docs/shelly.md "Registo interno")}
+ *
+ * The answer brings `cmd: {id, on}` while a plug or circuit has an order to
+ * apply (repo/switches.ts, docs/shelly.md "Ligar e desligar"); a script that
+ * does not know it ignores it, so the format stays 1.
  *
  * Minutes older than the rollups' LATE_SECONDS (a backfill from the Shelly's log)
  * move the rollups back, so the next Cron run recomputes their quarter hours and days.
@@ -24,6 +29,7 @@ import type { Sql } from './db';
 import { deviceSeenStatement, type IngestDevice } from './repo/devices';
 import { bootStatement } from './repo/quality';
 import { minuteStatements, type MinuteReading } from './repo/readings';
+import { ackStatement, pendingCommand } from './repo/switches';
 import { getState, setState } from './repo/rollups';
 import { LATE_SECONDS, STATE } from './rollups';
 
@@ -84,6 +90,8 @@ const Envelope = z.object({
   m: z.string().min(1).max(40).optional(),
   fw: z.string().min(1).max(80).optional(),
   b: z.number().int().min(0).optional(),
+  o: z.boolean().optional(),
+  k: z.number().int().min(1).optional(),
   min: z.array(z.unknown()).min(1).max(MAX_MINUTES_PER_REQUEST),
 });
 
@@ -92,7 +100,16 @@ export interface IngestLimits {
 }
 
 export type IngestOutcome =
-  | { ok: true; stored: number; duplicates: number; rejected: number }
+  | {
+      ok: true;
+      stored: number;
+      duplicates: number;
+      rejected: number;
+      /** The newest minute sent, with its peak (VA, W without one): for shed.ts. */
+      latest: { ts: number; channel: number; peakVa: number } | null;
+      /** The order the device has still to apply (a plug or circuit). */
+      command: { id: number; on: boolean } | null;
+    }
   | { ok: false; status: 400 | 413; error: 'invalid_payload' | 'payload_too_large' }
   | { ok: false; status: 429; error: 'rate_limited'; retryAfter: number };
 
@@ -181,6 +198,11 @@ export async function ingest(
     minuteIndexes.push(statements.length);
     statements.push(...minuteStatements(device, reading));
   }
+  const newest = readings.reduce<MinuteReading | null>(
+    (best, reading) => (best === null || reading.ts > best.ts ? reading : best),
+    null,
+  );
+  if (envelope.data.k !== undefined) statements.push(ackStatement(device.id, envelope.data.k, now));
   statements.push(
     deviceSeenStatement(device.id, {
       now,
@@ -189,6 +211,8 @@ export async function ingest(
       scriptVersion: envelope.data.sv,
       rateWindow: window,
       rateCount: count,
+      ...(envelope.data.o !== undefined ? { relayOn: envelope.data.o } : {}),
+      ...(newest ? { lastPowerW: newest.powerAvgW } : {}),
     }),
   );
   const changes = await sql.batch(statements);
@@ -199,10 +223,21 @@ export async function ingest(
   );
   if (oldest < now - LATE_SECONDS) await rollBackTo(sql, device.householdId, oldest);
 
+  // Only plugs and circuits have a relay the app orders (the house's Shelly reads nothing more).
+  const pending = device.role === 'house' ? null : await pendingCommand(sql, device.id);
+
   return {
     ok: true,
     stored,
     duplicates: readings.length - stored,
     rejected: envelope.data.min.length - readings.length,
+    latest: newest
+      ? {
+          ts: newest.ts,
+          channel: newest.channel,
+          peakVa: newest.apparentMaxVa ?? newest.powerMaxW,
+        }
+      : null,
+    command: pending ? { id: pending.id, on: pending.turnOn } : null,
   };
 }

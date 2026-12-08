@@ -16,7 +16,9 @@ import { memorySql } from '../server/test/sqlite';
 import { createApp } from '../server/src/app';
 import { hashDeviceToken } from '../server/src/auth';
 import { createDevice } from '../server/src/repo/devices';
+import type { Sql } from '../server/src/db';
 import { createHousehold } from '../server/src/repo/households';
+import { orderSwitch } from '../server/src/repo/switches';
 import { decodeSeconds } from '../src/lib/readings-1s';
 
 const SOURCE = readFileSync(join(__dirname, 'wattometro-plug.js'), 'utf8');
@@ -44,6 +46,10 @@ class FakePlug {
   /** V × I over P: 1 / power factor (above 1 for a motor). */
   apparentRatio = 1 / 1.0025;
   online = true;
+  /** The relay; off, the plug draws nothing. */
+  output = true;
+  /** Switch.Set calls, in order. */
+  switched: boolean[] = [];
   kvs: Record<string, string> = { wattometro_url: URL, wattometro_token: TOKEN };
   source = SOURCE;
   requests: Request[] = [];
@@ -58,10 +64,10 @@ class FakePlug {
   }
 
   private status() {
-    const p = this.power(this.clock);
+    const p = this.output ? this.power(this.clock) : 0;
     return {
       id: 0,
-      output: true,
+      output: this.output,
       apower: p,
       voltage: this.voltage,
       // A resistive load: on the real plug V × I came out 0.2–0.3 % below P
@@ -86,6 +92,16 @@ class FakePlug {
         return null;
       },
       call: (method: string, params: Record<string, unknown>, callback: Callback) => {
+        if (method === 'Switch.Set') {
+          this.output = Boolean(params.on);
+          this.switched.push(this.output);
+          callback({ was_on: !this.output }, 0, '');
+          return;
+        }
+        if (method === 'KVS.Set') {
+          this.kvs[String(params.key)] = String(params.value);
+          return;
+        }
         if (method === 'KVS.Get') {
           const value = this.kvs[String(params.key)];
           if (value === undefined) callback(null, -105, 'not found');
@@ -128,13 +144,16 @@ class FakePlug {
     for (let i = 0; i < seconds; i++) {
       this.tick?.();
       await this.pending;
-      this.counter += this.power(this.clock) / 3600;
+      this.counter += (this.output ? this.power(this.clock) : 0) / 3600;
       this.clock += 1;
     }
   }
 }
 
 let db: DatabaseSync;
+let sql: Sql;
+let householdId: string;
+let deviceId: string;
 let plug: FakePlug;
 
 beforeEach(async () => {
@@ -147,16 +166,20 @@ beforeEach(async () => {
     now: () => plug.clock,
   });
   const home = await createHousehold(memory.sql, 'Casa', START);
-  await createDevice(
-    memory.sql,
-    {
-      householdId: home.id,
-      name: 'Aquecedor',
-      role: 'appliance',
-      tokenHash: await hashDeviceToken(TOKEN),
-    },
-    START,
-  );
+  sql = memory.sql;
+  householdId = home.id;
+  deviceId = (
+    await createDevice(
+      memory.sql,
+      {
+        householdId: home.id,
+        name: 'Aquecedor',
+        role: 'appliance',
+        tokenHash: await hashDeviceToken(TOKEN),
+      },
+      START,
+    )
+  ).id;
   plug = new FakePlug(app);
 });
 
@@ -202,7 +225,7 @@ describe('the plug script', () => {
     // Purely resistive: no non-active power.
     expect(decoded.nonActive.every((q) => q === 0)).toBe(true);
     const sent = JSON.parse(plug.requests[0]!.body) as Record<string, unknown>;
-    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.1.1', m: 'S3PL-30110EU', fw: '2.2.0' });
+    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.2.0', m: 'S3PL-30110EU', fw: '2.2.0' });
     // No boot time: an outage is the panel's Shelly to tell.
     expect(sent.b).toBeUndefined();
     expect(db.prepare('SELECT COUNT(*) AS n FROM outages').get()).toEqual({ n: 0 });
@@ -262,5 +285,37 @@ describe('the plug script', () => {
     for (const row of minutes()) {
       expect(row).toMatchObject({ energy_wh: 0, power_max_w: 0, pf_avg_pct: 100 });
     }
+  });
+
+  it('says whether the relay is on, and applies each order of the app once', async () => {
+    plug.run();
+    await plug.advance(10 + 60 + 5);
+    const sent = () => JSON.parse(plug.requests.at(-1)!.body) as { o?: boolean; k?: number };
+    expect(sent()).toMatchObject({ sv: 'plug-0.2.0', o: true });
+    expect(sent().k).toBeUndefined();
+
+    await orderSwitch(sql, householdId, deviceId, { turnOn: false, source: 'user' }, plug.clock);
+    // The order comes with the answer to the next minute, and is applied at once.
+    await plug.advance(60);
+    expect(plug.switched).toEqual([false]);
+    expect(plug.kvs.wattometro_cmd).toBe('1');
+    await plug.advance(60);
+    expect(sent()).toMatchObject({ o: false, k: 1 });
+    expect(db.prepare('SELECT done_at FROM device_commands').get()).toEqual({
+      done_at: expect.any(Number),
+    });
+
+    // Switched on at the plug itself: the old order is not applied again.
+    plug.output = true;
+    await plug.advance(120);
+    expect(plug.switched).toEqual([false]);
+    expect(sent()).toMatchObject({ o: true, k: 1 });
+  });
+
+  it('remembers the last order it applied across a restart', async () => {
+    plug.kvs.wattometro_cmd = '3';
+    plug.run();
+    await plug.advance(10 + 60 + 5);
+    expect(JSON.parse(plug.requests.at(-1)!.body)).toMatchObject({ k: 3 });
   });
 });

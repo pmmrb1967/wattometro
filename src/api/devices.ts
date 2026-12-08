@@ -17,6 +17,23 @@ const Device = z.object({
   scriptVersion: z.string().nullable(),
   createdAt: z.number().int(),
   lastSeenAt: z.number().int().nullable(),
+  // Switching a plug (docs/shelly.md, "Ligar e desligar"); defaults for an older server.
+  canShed: z.boolean().default(false),
+  keepOn: z.boolean().default(false),
+  keepOnNote: z.string().nullable().default(null),
+  /** Its relay as the script last said; null: the script does not say (no switch then). */
+  relayOn: z.boolean().nullable().default(null),
+  lastPowerW: z.number().int().nullable().default(null),
+  /** The latest order for its relay; doneAt null while on its way. */
+  command: z
+    .object({
+      on: z.boolean(),
+      source: z.enum(['user', 'auto']),
+      createdAt: z.number().int(),
+      doneAt: z.number().int().nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 
 export type Device = z.infer<typeof Device>;
@@ -45,14 +62,29 @@ export async function createDevice(
   return failure(response, [400]);
 }
 
-/** Renames a device and sets what it measures. */
+export interface DeviceChange {
+  name: string;
+  role: DeviceRole;
+  canShed?: boolean;
+  keepOn?: boolean;
+  keepOnNote?: string | null;
+}
+
+/** Renames a device and sets what it measures and how the app may switch it. */
 export async function updateDevice(
   id: string,
-  change: { name: string; role: DeviceRole },
+  change: DeviceChange,
 ): Promise<{ ok: true } | Failure> {
   const response = await send('PUT', `/v1/devices/${encodeURIComponent(id)}`, change);
   if (response?.ok) return { ok: true };
   return failure(response, [400]);
+}
+
+/** Orders a plug's relay; it reaches the plug with its next minute. */
+export async function switchDevice(id: string, on: boolean): Promise<{ ok: true } | Failure> {
+  const response = await send('POST', `/v1/devices/${encodeURIComponent(id)}/switch`, { on });
+  if (response?.ok) return { ok: true };
+  return failure(response, [404]);
 }
 
 export async function revokeDevice(id: string): Promise<{ ok: true } | Failure> {

@@ -18,7 +18,9 @@
  *   the budget's energy; once a month), unusualDay (yesterday far from the
  *   usual, by the app's own test on the daily totals: src/ml/anomalies.ts),
  *   backup (the household's last copy, made in the app, older than its
- *   reminder's days, or none; again a week later while it lasts).
+ *   reminder's days, or none; again a week later while it lasts);
+ * - with the power alert: a plug the app switched off near the cut, or back
+ *   on (shed.ts), once each order.
  *
  * The decisions are pure (decideStale, decidePower, decideDatabase,
  * decideCheapHours, decideEredesImport, decideTariffReview, decideBudget,
@@ -92,6 +94,8 @@ import { secondsRecords } from './repo/seconds';
 import { getBackupState, type BackupState } from './repo/backup';
 import { rowsReadOn, utcDay } from './repo/usage';
 import { sendPush, type Fetcher, type VapidKeys } from './webpush';
+import { autoCommandsToTell, markNotified, type SwitchCommand } from './repo/switches';
+import { SHED_FACTOR } from './shed';
 
 export const STALE_MINUTES = 15;
 export const POWER_FACTOR = trip.kSinglePhase;
@@ -657,6 +661,37 @@ async function deliver(
   }
 }
 
+/** Orders older than this are not told any more (the alert was off when they were made). */
+const SHED_TELL_SECONDS = 3600;
+
+/** "Desliguei Aquecedor" or "Voltei a ligar Aquecedor" (shed.ts). */
+export function shedMessage(
+  command: SwitchCommand & { name: string },
+  contractedVa: number | null,
+): AlertMessage {
+  const time = formatLisbonTime(command.createdAt);
+  if (command.turnOn) {
+    return {
+      title: t.alerts.shedOnTitle(command.name),
+      body: t.alerts.shedOnBody(time),
+      tag: `shed-${command.deviceId}`,
+      url: '/',
+    };
+  }
+  const limit = contractedVa === null ? null : Math.floor(contractedVa * SHED_FACTOR);
+  return {
+    title: t.alerts.shedOffTitle(command.name),
+    body: t.alerts.shedOffBody(
+      time,
+      formatPower(command.shedW ?? 0),
+      formatKva(command.peakVa ?? 0),
+      limit === null ? '—' : formatKva(limit),
+    ),
+    tag: `shed-${command.deviceId}`,
+    url: '/',
+  };
+}
+
 /** One Cron run for one household; nothing is read for a household without subscriptions. */
 export async function checkAlerts(
   sql: Sql,
@@ -692,6 +727,12 @@ export async function checkAlerts(
     const tariff = (await listTariffs(sql, householdId))
       .filter((item) => item.validFrom <= today)
       .at(-1);
+    // What the app switched by itself since the last run (shed.ts).
+    for (const command of await autoCommandsToTell(sql, householdId, now - SHED_TELL_SECONDS)) {
+      const message = shedMessage(command, tariff?.powerVa ?? null);
+      await deliver(sql, subscriptions, 'power', message, config, now);
+      await markNotified(sql, command.deviceId, command.id, now);
+    }
     const powerChoice = (item: Subscription) => (item.alerts.power ? item.options.powerPct : null);
     const from =
       Math.max(states.power.checkedUntil ?? now - POWER_LOOKBACK_SECONDS, now - DAY) -

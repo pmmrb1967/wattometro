@@ -101,7 +101,7 @@ wattometro/
 
 ## Modelo de dados (resumo)
 
-- `households`, `devices` (token em hash, modelo Shelly, versão do script, papel: casa inteira, circuito ou tomada; só a casa inteira entra nas contas da casa: `src/domain/device-role.ts`)
+- `households`, `devices` (token em hash, modelo Shelly, versão do script, papel: casa inteira, circuito ou tomada; só a casa inteira entra nas contas da casa: `src/domain/device-role.ts`; nas tomadas, o estado do relé e se pode ser desligada automaticamente ou não deve ser interrompida), `device_commands` (a ordem pendente para o relé de cada tomada, entregue na resposta ao `/v1/ingest`: `docs/shelly.md`, «Ligar e desligar»)
 - `readings_1m` — uma linha por dispositivo, canal e minuto: `energy_wh`, `power_avg_w`, `power_min_w`, `power_max_w`, `voltage_min_dv`, `voltage_avg_dv`, `voltage_max_dv` (decivolts inteiros), `pf_avg_pct`, `apparent_max_va` (pico aparente ao segundo, para a potência contratada). Retenção configurável (por defeito 24 meses).
 - `readings_1s` — uma linha por dispositivo, canal e minuto com os valores ao segundo **compactados num BLOB** (inteiros; formato documentado em `docs/readings-1s.md`, com versão). Retenção curta (por defeito **90 dias**). Base da deteção de eventos e do NILM no browser.
 - `signatures` — minutos marcados no modo de calibração ("liguei a máquina de lavar"), copiados de `readings_1s` e **sem expiração**.

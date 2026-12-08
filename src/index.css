@@ -2090,7 +2090,9 @@ a.action:hover {
 /* Agora: one line per plug or circuit, its name, power now and today. */
 .plug-list {
   display: grid;
+  /* Name, power now, today; the relay on a line of its own (docs/shelly.md, "Ligar e desligar"). */
   grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
   gap: 6px 1em;
   margin: 0;
   padding: 0;
@@ -2099,7 +2101,21 @@ a.action:hover {
 }
 
 .plug-list li {
-  display: contents;
+  display: grid;
+  grid-column: 1 / -1;
+  /* The columns of the list, lined up from one plug to the next. */
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 4px;
+  padding: 6px 0;
+}
+
+.plug-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.plug-list li > :nth-child(4) {
+  grid-column: 1 / -1;
 }
 
 .plug-list li > :not(:first-child) {
@@ -2118,8 +2134,33 @@ a.action:hover {
   color: var(--muted);
 }
 
-/* On a phone the three columns do not fit: each plug takes two lines, the
-   name and the power on the first, today's energy and cost on the second. */
+/* The relay: its state, then the button, at the end of the line. */
+.plug-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 0.75em;
+}
+
+.plug-switch .secondary {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.plug-on {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.plug-state {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* On a phone the columns do not fit: each plug takes up to three lines, the
+   name and the power on the first, today's energy and cost on the second,
+   the relay on the third. */
 @media (max-width: 559px) {
   .plug-list {
     display: block;
@@ -2129,15 +2170,21 @@ a.action:hover {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 1em;
-    padding: 6px 0;
   }
 
-  .plug-list li + li {
-    border-top: 1px solid var(--border);
-  }
-
-  .plug-list li > :nth-child(3) {
+  .plug-list li > :nth-child(3),
+  .plug-list li > :nth-child(4) {
     grid-column: 1 / -1;
+  }
+
+  .plug-list .plug-switch {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  .plug-list .plug-state {
+    text-align: left;
   }
 }
 

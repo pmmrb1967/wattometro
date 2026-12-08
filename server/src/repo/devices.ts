@@ -14,7 +14,29 @@ export interface Device {
   createdAt: number;
   lastSeenAt: number | null;
   revokedAt: number | null;
+  /** Switching it (migration 0036, docs/shelly.md "Ligar e desligar"). */
+  switching: DeviceSwitching;
 }
+
+export interface DeviceSwitching {
+  /** The app may switch it off near the meter's cut, and back on (only what it cut). */
+  canShed: boolean;
+  /** An appliance that must not be interrupted: never shed, and the app asks first. */
+  keepOn: boolean;
+  keepOnNote: string | null;
+  /** Its relay as the script last said; null when the script does not say (no switch then). */
+  relayOn: boolean | null;
+  /** The power of the newest minute it sent, W. */
+  lastPowerW: number | null;
+}
+
+export const NO_SWITCHING: DeviceSwitching = {
+  canShed: false,
+  keepOn: false,
+  keepOnNote: null,
+  relayOn: null,
+  lastPowerW: null,
+};
 
 /** A device as ingest sees it: with its request counter for the current minute. */
 export interface IngestDevice extends Device {
@@ -43,6 +65,11 @@ interface DeviceRow {
   created_at: number;
   last_seen_at: number | null;
   revoked_at: number | null;
+  can_shed: number;
+  keep_on: number;
+  keep_on_note: string | null;
+  relay_on: number | null;
+  last_power_w: number | null;
 }
 
 interface IngestDeviceRow extends DeviceRow {
@@ -51,8 +78,8 @@ interface IngestDeviceRow extends DeviceRow {
 }
 
 /** Never selects token_hash: it is only compared inside SQL. */
-const COLUMNS =
-  'id, household_id, name, role, model, firmware, script_version, created_at, last_seen_at, revoked_at';
+const COLUMNS = `id, household_id, name, role, model, firmware, script_version, created_at,
+  last_seen_at, revoked_at, can_shed, keep_on, keep_on_note, relay_on, last_power_w`;
 
 const fromRow = (row: DeviceRow): Device => ({
   id: row.id,
@@ -65,6 +92,13 @@ const fromRow = (row: DeviceRow): Device => ({
   createdAt: row.created_at,
   lastSeenAt: row.last_seen_at,
   revokedAt: row.revoked_at,
+  switching: {
+    canShed: row.can_shed === 1,
+    keepOn: row.keep_on === 1,
+    keepOnNote: row.keep_on_note,
+    relayOn: row.relay_on === null ? null : row.relay_on === 1,
+    lastPowerW: row.last_power_w,
+  },
 });
 
 export async function createDevice(sql: Sql, device: NewDevice, now: number): Promise<Device> {
@@ -90,6 +124,7 @@ export async function createDevice(sql: Sql, device: NewDevice, now: number): Pr
     createdAt: now,
     lastSeenAt: null,
     revokedAt: null,
+    switching: NO_SWITCHING,
   };
 }
 
@@ -120,13 +155,18 @@ export interface DeviceReport {
   scriptVersion: string;
   rateWindow: number;
   rateCount: number;
+  /** The relay, when the script says (plug script 0.2.0+). */
+  relayOn?: boolean;
+  /** The power of the newest minute sent, W. */
+  lastPowerW?: number;
 }
 
 /** Records an ingest request; runs in the same batch as the readings it brought. */
 export function deviceSeenStatement(deviceId: string, report: DeviceReport): Statement {
   return {
     query: `UPDATE devices SET last_seen_at = ?, model = COALESCE(?, model), firmware = COALESCE(?, firmware),
-      script_version = ?, rate_window = ?, rate_count = ? WHERE id = ?`,
+      script_version = ?, rate_window = ?, rate_count = ?, relay_on = COALESCE(?, relay_on),
+      last_power_w = COALESCE(?, last_power_w) WHERE id = ?`,
     params: [
       report.now,
       report.model,
@@ -134,26 +174,45 @@ export function deviceSeenStatement(deviceId: string, report: DeviceReport): Sta
       report.scriptVersion,
       report.rateWindow,
       report.rateCount,
+      report.relayOn === undefined ? null : Number(report.relayOn),
+      report.lastPowerW ?? null,
       deviceId,
     ],
   };
 }
 
+export interface DeviceChange {
+  name: string;
+  role?: DeviceRole;
+  canShed?: boolean;
+  keepOn?: boolean;
+  keepOnNote?: string | null;
+}
+
 /**
- * Renames a device and, when given, changes what it measures. Scoped by
- * household, so one household can never change another's device.
+ * Renames a device and, when given, changes what it measures and how the app
+ * may switch it. Scoped by household, so one household can never change
+ * another's device. An appliance not to interrupt is never shed.
  */
 export async function updateDevice(
   sql: Sql,
   householdId: string,
   deviceId: string,
-  change: { name: string; role?: DeviceRole },
+  change: DeviceChange,
 ): Promise<void> {
+  const flag = (value: boolean | undefined) => (value === undefined ? null : Number(value));
   await sql.run(
-    `UPDATE devices SET name = ?, role = COALESCE(?, role)
+    `UPDATE devices SET name = ?, role = COALESCE(?, role), keep_on = COALESCE(?, keep_on),
+       keep_on_note = CASE WHEN ? THEN ? ELSE keep_on_note END,
+       can_shed = CASE WHEN COALESCE(?, keep_on) = 1 THEN 0 ELSE COALESCE(?, can_shed) END
      WHERE id = ? AND household_id = ? AND revoked_at IS NULL`,
     change.name,
     change.role ?? null,
+    flag(change.keepOn),
+    Number(change.keepOnNote !== undefined),
+    change.keepOnNote ?? null,
+    flag(change.keepOn),
+    flag(change.canShed),
     deviceId,
     householdId,
   );

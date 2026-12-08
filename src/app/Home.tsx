@@ -15,7 +15,8 @@ import { t } from '../i18n/pt-PT';
 import { formatCents } from '../lib/money';
 import { formatLisbonTime, lisbonDate, lisbonDayLength, startOfLisbonDay } from '../lib/time';
 import { formatKwh, formatPower, formatVolts } from '../lib/units';
-import { fetchNow, type Meter, type Now } from './api';
+import { fetchNow, type Device, type Meter, type Now } from './api';
+import { pendingOrder, usePlugSwitches } from './plug-switch';
 import { AnomalyCard } from './Anomalies';
 import { EredesHomeCard } from './EredesHomeCard';
 import { BillForecastCard } from './BillForecast';
@@ -291,6 +292,69 @@ function MeterIcon({ role }: { role: Meter['role'] }) {
 }
 
 /**
+ * A plug's relay: its state, "A desligar…" until the plug applied the order,
+ * and the button (docs/shelly.md, "Ligar e desligar"). Only for scripts that
+ * say their relay's state (plug-0.2.0). Switching off an appliance that must
+ * not be interrupted asks first.
+ */
+function PlugSwitch({
+  device,
+  order,
+}: {
+  device: Device | undefined;
+  order: (id: string, on: boolean) => Promise<{ ok: boolean }>;
+}) {
+  const texts = t.now.plugs;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!device || device.relayOn === null) return null;
+  const pending = pendingOrder(device);
+  const on = pending ? pending.on : device.relayOn;
+  const shed =
+    !pending && !device.relayOn && device.command?.source === 'auto' && !device.command.on
+      ? device.command.createdAt
+      : null;
+
+  async function toggle(target: Device) {
+    if (on && target.keepOn) {
+      if (!window.confirm(texts.keepOnConfirm(target.name, target.keepOnNote))) return;
+    }
+    setBusy(true);
+    setFailed(false);
+    const outcome = await order(target.id, !on);
+    setBusy(false);
+    if (!outcome.ok) setFailed(true);
+  }
+
+  return (
+    <span className="plug-switch">
+      <span className={pending || !on ? 'hint plug-state' : 'plug-on plug-state'}>
+        {pending
+          ? pending.on
+            ? texts.turningOn
+            : texts.turningOff
+          : on
+            ? texts.on
+            : shed !== null
+              ? texts.shedAt(formatLisbonTime(shed))
+              : texts.off}
+        {pending && <InfoTip text={texts.pendingNote} inline />}
+      </span>
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy || pending !== null}
+        aria-label={on ? texts.turnOffLabel(device.name) : texts.turnOnLabel(device.name)}
+        onClick={() => void toggle(device)}
+      >
+        {on ? texts.turnOff : texts.turnOn}
+      </button>
+      {failed && <span className="error">{texts.switchFailed}</span>}
+    </span>
+  );
+}
+
+/**
  * The plugs and circuits (src/domain/device-role.ts): each one's last minute
  * and today, priced as an appliance (appliance-cost.ts) against the house's
  * day, or on its own when no Shelly measures the house.
@@ -308,6 +372,7 @@ function PlugsCard({
   tariff: Tariff | null | undefined;
 }) {
   const texts = t.now.plugs;
+  const switches = usePlugSwitches();
   return (
     <section className="card plugs">
       <h2>{texts.title}</h2>
@@ -341,6 +406,7 @@ function PlugsCard({
                 <span className="hint">{texts.today}</span>
                 {cost !== null && <InfoTip text={texts.costNote} inline />}
               </span>
+              <PlugSwitch device={switches.devices.get(plug.deviceId)} order={switches.order} />
             </li>
           );
         })}
