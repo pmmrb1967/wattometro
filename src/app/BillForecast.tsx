@@ -6,6 +6,7 @@
  * household said nothing electric follows the weather (src/domain/
  * installation.ts), the forecast leaves the temperature out.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { HowItWorks } from '../components/HowItWorks';
@@ -228,8 +229,7 @@ export function BillForecastDetail({ energy }: { energy: HouseholdEnergy }) {
       : null;
   return (
     <section className="card form" id="previsao">
-      <h2>{texts.title(monthName(forecast.month))}</h2>
-      <p className="lead">{texts.intro}</p>
+      <CardTitle title={texts.title(monthName(forecast.month))} info={texts.intro} />
       <Headline result={result} />
       {energy.tariff && <BudgetLine result={result} tariff={energy.tariff} />}
       <HowItWorks>

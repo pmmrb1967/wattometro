@@ -6,6 +6,7 @@
  * times the meter started counting towards a cut at the current contract, and
  * the moments closest to the limit. Calculation: src/domain/contracted-power.ts.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -533,8 +534,10 @@ function NearTripSection({
 
   return (
     <section className="card">
-      <h2>{nearTexts.title}</h2>
-      <p className="hint">{nearTexts.intro(formatKva(threshold), formatKva(contractVa))}</p>
+      <CardTitle
+        title={nearTexts.title}
+        info={nearTexts.intro(formatKva(threshold), formatKva(contractVa))}
+      />
       {state.kind === 'loading' && <p className="hint">{nearTexts.computing}</p>}
       {state.kind === 'failed' && <p className="error">{t.errors.unavailable}</p>}
       {state.kind === 'truncated' && <p className="error">{nearTexts.tooMany}</p>}
@@ -590,8 +593,7 @@ function YearSection({ rows, tariff }: { rows: readonly MonthPeaks[]; tariff: Ta
   const withEredes = shown.some((row) => row.eredesW !== null);
   return (
     <section className="card">
-      <h2>{year.title}</h2>
-      <p className="hint">{year.intro}</p>
+      <CardTitle title={year.title} info={year.intro} />
       <div className="table-wrap">
         <table className="table">
           <thead>

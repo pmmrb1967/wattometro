@@ -5,6 +5,7 @@
  * against the house's quarter hours of the last 365 days (src/domain/solar.ts),
  * and what a battery the user describes would add.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo, useState } from 'react';
 import type { Offer } from '../domain/erse';
 import { solarSaving, type Battery, type SolarYear } from '../domain/solar';
@@ -122,8 +123,7 @@ export function SolarPanels({
 
   return (
     <section className="card form">
-      <h2>{texts.title}</h2>
-      <p className="hint">{texts.intro}</p>
+      <CardTitle title={texts.title} info={texts.intro} />
       <div className="car-inputs">
         <label>
           {texts.kwp}

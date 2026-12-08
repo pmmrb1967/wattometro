@@ -2074,6 +2074,7 @@ a.action:hover::after {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+  font-family: var(--font);
   font-size: var(--fs-sm);
   font-weight: 400;
   line-height: 1.45;

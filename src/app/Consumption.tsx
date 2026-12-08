@@ -3,6 +3,7 @@
  * "Consumo": the last 12 months of quarter hours of a meter (E-Redes or a
  * Shelly). Baseload: src/domain/baseload.ts.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type { Periods } from '../domain/consumption';
@@ -58,8 +59,7 @@ function Baseload({
   const highest = Math.max(...months.map((month) => month.watts), 1);
   return (
     <section className="card form" id="consumo-base">
-      <h2>{texts.baseload.title}</h2>
-      <p className="lead">{texts.baseload.intro}</p>
+      <CardTitle title={texts.baseload.title} info={texts.baseload.intro} />
       <p className="big">{formatPower(recent.watts)}</p>
       <p className="hint">{texts.baseload.recent(recent.nights)}</p>
       {cost ? (

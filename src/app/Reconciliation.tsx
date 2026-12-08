@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** "Consumo" with the house chosen: how far the Shelly is from E-Redes (src/domain/reconciliation.ts). */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo } from 'react';
 import { reconcile, type DayEnergy } from '../domain/reconciliation';
 import { HowItWorks } from '../components/HowItWorks';
@@ -54,8 +55,7 @@ export function Reconciliation({
   const firstShelly = compare.shellyDays[0]?.[0];
   return (
     <section className="card form">
-      <h2>{texts.title(shellyName)}</h2>
-      <p className="lead">{texts.intro}</p>
+      <CardTitle title={texts.title(shellyName)} info={texts.intro} />
       {result.tenths === null ? (
         <p>
           {result.incomplete > 0

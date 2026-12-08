@@ -6,6 +6,7 @@
  * E-Redes and the Shelly side by side instead (compare-series.ts).
  * Calculation: src/domain/consumption.ts.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo, useState } from 'react';
 import { BarChart, HourHeatmap, SeriesChart, type Bar } from '../components/Charts';
 import { compareSeries, daySlots, differencePct, hourTicks } from './compare-series';
@@ -317,8 +318,7 @@ export function ConsumptionCharts({
 
       {profile && (
         <section className="card form">
-          <h2>{texts.heatmapTitle}</h2>
-          <p className="hint">{texts.heatmapIntro}</p>
+          <CardTitle title={texts.heatmapTitle} info={texts.heatmapIntro} />
           {hours && <p>{texts.busiest(hours.busiest, hours.quietest, HOURS_WINDOW)}</p>}
           <HourHeatmap
             rows={texts.weekdays}

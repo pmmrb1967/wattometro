@@ -5,6 +5,7 @@
  * would have to move to the empty period for bi- or tri-hourly to pay off.
  * Calculation: src/domain/compare.ts.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import {
@@ -538,8 +539,7 @@ function TariffsPage({ view }: { view: TariffsView }) {
         <MarketHours />
         {comparison && (
           <section className="card form">
-            <h2>{texts.shiftTitle}</h2>
-            <p className="hint">{texts.shiftIntro}</p>
+            <CardTitle title={texts.shiftTitle} info={texts.shiftIntro} />
             <ul>
               <ShiftLine option="bi" shift={comparison.shift.bi} />
               <ShiftLine option="tri" shift={comparison.shift.tri} />

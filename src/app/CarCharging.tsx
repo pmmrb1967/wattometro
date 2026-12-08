@@ -4,6 +4,7 @@
  * house's real year, at night or at any hour, and the cheapest offer with the
  * car (src/domain/electric-car.ts). The figures stay on the screen.
  */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo, useState } from 'react';
 import type { AnnualUsage } from '../domain/compare';
 import { carCost } from '../domain/electric-car';
@@ -54,8 +55,7 @@ export function CarCharging({
 
   return (
     <section className="card form">
-      <h2>{texts.title}</h2>
-      <p className="hint">{texts.intro}</p>
+      <CardTitle title={texts.title} info={texts.intro} />
       <div className="car-inputs">
         <label>
           {texts.km}

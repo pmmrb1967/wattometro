@@ -4,6 +4,7 @@
  * the recent ones on "Consumo". The temperature counts only when the
  * installation follows the weather (use-weather.ts).
  */
+import { CardTitle } from '../components/CardTitle';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { addDays } from '../domain/consumption';
@@ -102,8 +103,7 @@ export function AnomalyList({ energy }: { energy: HouseholdEnergy }) {
   const hidden = Math.min(anomalies.length, MAX_LISTED) - 1;
   return (
     <section className="card form" id="fora-do-habitual">
-      <h2>{texts.title}</h2>
-      <p className="lead">{texts.intro(LIST_DAYS)}</p>
+      <CardTitle title={texts.title} info={texts.intro(LIST_DAYS)} />
       {anomalies.length === 0 ? (
         <p>{texts.none(LIST_DAYS)}</p>
       ) : (
