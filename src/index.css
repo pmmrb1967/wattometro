@@ -1255,6 +1255,20 @@ a.action:hover::after {
   font-weight: 400;
 }
 
+/* The server's figures (Definições › Servidor): each label and value on one line. */
+.stats.one-line {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.stats.one-line dt,
+.stats.one-line dd:not(.hint) {
+  white-space: nowrap;
+}
+
+.stats.one-line dd:not(.hint) {
+  font-size: var(--fs-md);
+}
+
 .stats .stats-wide {
   grid-column: 1 / -1;
 }

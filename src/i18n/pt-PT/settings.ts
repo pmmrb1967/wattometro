@@ -81,9 +81,7 @@ export const settingsTexts = {
       failed: 'Não foi possível obter os números do servidor.',
       rowsRead: 'Linhas lidas hoje',
       rowsWritten: 'Linhas escritas hoje',
-      aiNeurons: 'IA gratuita hoje (neurons)',
-      aiLine: (ofLimit: string, calls: number) =>
-        `${ofLimit} · ${calls} ${calls === 1 ? 'pedido' : 'pedidos'}`,
+      aiNeurons: (calls: number) => `Neurons hoje · ${calls} ${calls === 1 ? 'pedido' : 'pedidos'}`,
       aiOff: 'Desligada (o servidor não tem o Workers AI).',
       ofLimit: (used: string, limit: string, pct: string) => `${used} de ${limit} (${pct} %)`,
       resets:

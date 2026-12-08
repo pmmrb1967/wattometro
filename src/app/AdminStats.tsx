@@ -15,13 +15,15 @@ import { useSession } from './session';
 
 const texts = t.settings.admin;
 const NUMBER = new Intl.NumberFormat('pt-PT');
+/** "2,13 M", "17,24 mil": each figure against its limit on one line in its tile. */
+const COMPACT = new Intl.NumberFormat('pt-PT', { notation: 'compact', maximumFractionDigits: 2 });
 const MB = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 1 });
 /** Later than this the Cron is late (it runs every 5 minutes). */
 const CRON_LATE_SECONDS = 20 * 60;
 
 const share = (used: number, limit: number) => (limit > 0 ? MB.format((used * 100) / limit) : '0');
 const ofLimit = (used: number, limit: number) =>
-  texts.ofLimit(NUMBER.format(used), NUMBER.format(limit), share(used, limit));
+  texts.ofLimit(COMPACT.format(used), COMPACT.format(limit), share(used, limit));
 const megabytes = (bytes: number) => `${MB.format(bytes / 1_000_000)} MB`;
 const ago = (now: number, at: number) => formatDuration(Math.max(now - at, 0));
 
@@ -39,7 +41,7 @@ function Panel({ stats }: { stats: AdminStats }) {
   const backupLate = stats.backupAt === null || now - stats.backupAt > BACKUP_STALE_DAYS * 86_400;
   return (
     <>
-      <dl className="stats">
+      <dl className="stats one-line">
         <div>
           <dt>{texts.rowsRead}</dt>
           <dd>{ofLimit(todayUsage.rowsRead, limits.rowsRead)}</dd>
@@ -49,11 +51,9 @@ function Panel({ stats }: { stats: AdminStats }) {
           <dd>{ofLimit(todayUsage.rowsWritten, limits.rowsWritten)}</dd>
         </div>
         <div>
-          <dt>{texts.aiNeurons}</dt>
-          <dd>
-            {stats.freeAi === null
-              ? texts.aiOff
-              : texts.aiLine(ofLimit(freeAiToday.neurons, limits.aiNeurons), freeAiToday.calls)}
+          <dt>{texts.aiNeurons(freeAiToday.calls)}</dt>
+          <dd className={stats.freeAi === null ? 'hint' : undefined}>
+            {stats.freeAi === null ? texts.aiOff : ofLimit(freeAiToday.neurons, limits.aiNeurons)}
           </dd>
         </div>
         <div>
