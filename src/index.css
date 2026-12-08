@@ -66,8 +66,8 @@
     --period-empty: #6cb6ea;
     --period-full: #f0b44c;
     --period-peak: #ff8a72;
-  --series-eredes: #b9a6f5;
-  --series-shelly: #5fdde3;
+    --series-eredes: #b9a6f5;
+    --series-shelly: #5fdde3;
     --ink-band: #0b2a2d;
     --on-ink-band: #ebe8f2;
   }
