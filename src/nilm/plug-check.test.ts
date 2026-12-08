@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { describe, expect, it } from 'vitest';
+import type { Cycle } from './cycles';
+import {
+  checkCycle,
+  checkDay,
+  plugLevel,
+  plugRiseW,
+  plugUses,
+  risesBy,
+  tallyByLabel,
+  tallyCycles,
+  type CycleCheck,
+  type PlugTrace,
+} from './plug-check';
+import { MISSING } from './series';
+
+const START = 1_790_000_040 - (1_790_000_040 % 60); // a whole minute
+
+/** A per-second trace: `segments` of [seconds, watts]. */
+function seconds(segments: [number, number][], name = 'Cozinha'): PlugTrace {
+  const power = segments.flatMap(([length, watts]) => Array<number>(length).fill(watts));
+  return { meter: `${name}:0`, name, start: START, stepS: 1, power: Int32Array.from(power) };
+}
+
+/** A minute trace: one value per minute. */
+function minutes(values: number[], name = 'Quarto PB'): PlugTrace {
+  return { meter: `${name}:0`, name, start: START, stepS: 60, power: Int32Array.from(values) };
+}
+
+/** A one-state cycle of `powerW` from `start` (seconds after START) for `durationS`. */
+function cycle(start: number, durationS: number, powerW: number): Cycle {
+  const at = START + start;
+  const step = { ts: at, deltaW: powerW, deltaW230: powerW, deltaVar: 0 };
+  return {
+    on: step,
+    off: { ...step, ts: at + durationS, deltaW: -powerW, deltaW230: -powerW },
+    start: at,
+    end: at + durationS,
+    durationS,
+    powerW,
+    powerW230: powerW,
+    nonActiveVar: 0,
+    energyWh: Math.round((powerW * durationS) / 3600),
+    states: [{ from: at, powerW }],
+  } as unknown as Cycle;
+}
+
+describe('plugLevel', () => {
+  it('takes the median of the slots wholly inside, skipping missing ones', () => {
+    const trace = seconds([
+      [3, 10],
+      [1, MISSING],
+      [3, 50],
+    ]);
+    // Slots 0..6: 10 10 10 – 50 50 50 → median of six values (10, 50) = 30.
+    expect(plugLevel(trace, START, START + 7)).toBe(30);
+    expect(plugLevel(trace, START + 4, START + 7)).toBe(50);
+    expect(plugLevel(trace, START + 3, START + 4)).toBeNull();
+  });
+
+  it('counts a minute only when the range covers it whole', () => {
+    const trace = minutes([100, 200, 300]);
+    expect(plugLevel(trace, START + 30, START + 150)).toBe(200);
+    expect(plugLevel(trace, START + 30, START + 90)).toBeNull();
+  });
+});
+
+describe('plugRiseW', () => {
+  it('compares the seconds before the start with those after its surge', () => {
+    // 2 W idle for 20 s, then a 1 800 W toaster with a 2 s surge of 2 500 W.
+    const trace = seconds([
+      [20, 2],
+      [2, 2500],
+      [120, 1800],
+    ]);
+    expect(plugRiseW(trace, cycle(20, 120, 1790))).toBe(1798);
+  });
+
+  it('cannot tell a cycle too short to have values after its surge', () => {
+    const trace = seconds([
+      [20, 2],
+      [4, 1800],
+      [20, 2],
+    ]);
+    expect(plugRiseW(trace, cycle(20, 4, 1800))).toBeNull();
+  });
+
+  it('with minutes, compares the whole minute before with the whole minute after', () => {
+    // Heater off, then on from 02:30 into minute 2: minutes 1 (off) and 3 (on).
+    const trace = minutes([0, 0, 900, 1500, 1500, 0]);
+    expect(plugRiseW(trace, cycle(150, 200, 1480))).toBe(1500);
+    // Started at 02:30 and over at 03:50: minute 3 is not whole inside it.
+    expect(plugRiseW(trace, cycle(150, 80, 1480))).toBeNull();
+  });
+});
+
+describe('risesBy', () => {
+  it('allows the larger of the step tolerance and 15 %', () => {
+    // 1 500 W: 10 % = 150, 15 % = 225.
+    expect(risesBy(1725, 1500)).toBe(true);
+    expect(risesBy(1726, 1500)).toBe(false);
+    // 100 W: 30 W of the detector beats 15 W.
+    expect(risesBy(130, 100)).toBe(true);
+    expect(risesBy(131, 100)).toBe(false);
+  });
+});
+
+describe('checkCycle', () => {
+  const kitchen = seconds([
+    [60, 1],
+    [300, 1200],
+    [300, 1],
+  ]);
+  const heater = minutes(Array<number>(11).fill(0), 'Quarto PB');
+
+  it('names the plug whose power rose by the cycle', () => {
+    expect(checkCycle(cycle(60, 300, 1150), [heater, kitchen])).toEqual({
+      kind: 'confirmed',
+      meter: 'Cozinha:0',
+      name: 'Cozinha',
+      plugW: 1199,
+      judgedBy: ['Quarto PB:0', 'Cozinha:0'],
+    });
+  });
+
+  it('says elsewhere when the plugs were quiet', () => {
+    expect(checkCycle(cycle(400, 200, 2000), [heater, kitchen])).toEqual({
+      kind: 'elsewhere',
+      judgedBy: ['Quarto PB:0', 'Cozinha:0'],
+    });
+  });
+
+  it('lets only the plugs that could tell judge a short cycle', () => {
+    // 20 s: the kitchen's seconds tell, the heater's minutes cannot.
+    expect(checkCycle(cycle(400, 20, 2000), [heater, kitchen])).toEqual({
+      kind: 'elsewhere',
+      judgedBy: ['Cozinha:0'],
+    });
+  });
+
+  it('says unknown when no plug could judge', () => {
+    expect(checkCycle(cycle(60, 300, 1150), [])).toEqual({ kind: 'unknown', judgedBy: [] });
+  });
+});
+
+describe('plugUses', () => {
+  it('keeps a thermostat pause inside the use and drops short bursts', () => {
+    const trace = seconds([
+      [10, 0],
+      [100, 1500],
+      [120, 0], // a pause of 2 min: still the same use
+      [100, 1500],
+      [400, 0],
+      [20, 600], // 20 s: too short to report
+      [10, 0],
+    ]);
+    expect(plugUses(trace)).toEqual([
+      { meter: 'Cozinha:0', name: 'Cozinha', start: START + 10, end: START + 330, powerW: 1500 },
+    ]);
+  });
+});
+
+describe('checkDay', () => {
+  it('lists the uses no confirmed cycle started in', () => {
+    const trace = seconds([
+      [60, 0],
+      [300, 1200], // seen by the house
+      [300, 0],
+      [200, 800], // not seen
+      [100, 0],
+    ]);
+    const seen = cycle(60, 300, 1180);
+    const elsewhere = cycle(700, 100, 3000);
+    const day = checkDay([seen, elsewhere], [trace]);
+    expect(day.byCycle.get(seen.start)?.kind).toBe('confirmed');
+    expect(day.byCycle.get(elsewhere.start)?.kind).toBe('elsewhere');
+    expect(day.missed.map((use) => [use.start - START, use.end - START, use.powerW])).toEqual([
+      [660, 860, 800],
+    ]);
+  });
+});
+
+describe('tallyCycles', () => {
+  it('counts the confirmed among those that plug judged, with the means', () => {
+    const cycles = [
+      cycle(0, 100, 1450),
+      cycle(1000, 100, 1500),
+      cycle(2000, 100, 1520),
+      cycle(3000, 30, 1480),
+    ];
+    const both = ['q:0', 'k:0'];
+    const byCycle = new Map<number, CycleCheck>([
+      [
+        cycles[0]!.start,
+        { kind: 'confirmed', meter: 'q:0', name: 'Quarto PB', plugW: 1500, judgedBy: both },
+      ],
+      [
+        cycles[1]!.start,
+        { kind: 'confirmed', meter: 'q:0', name: 'Quarto PB', plugW: 1510, judgedBy: both },
+      ],
+      [cycles[2]!.start, { kind: 'elsewhere', judgedBy: both }],
+      // Too short for the heater's minutes: the kitchen alone judged it.
+      [cycles[3]!.start, { kind: 'elsewhere', judgedBy: ['k:0'] }],
+    ]);
+    expect(tallyCycles(cycles, byCycle)).toEqual({
+      meter: 'q:0',
+      name: 'Quarto PB',
+      confirmed: 2,
+      judged: 3,
+      plugW: 1505,
+      appW: 1475,
+    });
+  });
+
+  it('is null when no plug confirmed any', () => {
+    const cycles = [cycle(0, 100, 1450)];
+    const byCycle = new Map<number, CycleCheck>([
+      [cycles[0]!.start, { kind: 'elsewhere', judgedBy: ['q:0'] }],
+    ]);
+    expect(tallyCycles(cycles, byCycle)).toBeNull();
+  });
+});
+
+describe('tallyByLabel', () => {
+  it('adds an appliance up over the days, by its name', () => {
+    const monday = [cycle(0, 300, 1450), cycle(1000, 300, 1200)];
+    const tuesday = [cycle(86_400, 300, 1460)];
+    const heater = { label: 'Aquecedor ' };
+    const toaster = { label: 'Torradeira' };
+    const tallies = tallyByLabel([
+      {
+        cycles: monday,
+        names: new Map([
+          [monday[0]!.start, heater],
+          [monday[1]!.start, toaster],
+        ]),
+        byCycle: new Map<number, CycleCheck>([
+          [monday[0]!.start, checkCycle(monday[0]!, [])],
+          [
+            monday[1]!.start,
+            { kind: 'confirmed', meter: 'k:0', name: 'Cozinha', plugW: 1180, judgedBy: ['k:0'] },
+          ],
+        ]),
+      },
+      {
+        cycles: tuesday,
+        names: new Map([[tuesday[0]!.start, { label: 'aquecedor' }]]),
+        byCycle: new Map<number, CycleCheck>([
+          [
+            tuesday[0]!.start,
+            { kind: 'confirmed', meter: 'q:0', name: 'Quarto PB', plugW: 1500, judgedBy: ['q:0'] },
+          ],
+        ]),
+      },
+    ]);
+    // Monday's heater cycle no plug could judge: 1 of 1.
+    expect(tallies.get('aquecedor')).toMatchObject({ confirmed: 1, judged: 1, plugW: 1500 });
+    expect(tallies.get('torradeira')).toMatchObject({ name: 'Cozinha', confirmed: 1, appW: 1200 });
+  });
+});

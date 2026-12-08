@@ -16,6 +16,7 @@ import type { Cents } from '../lib/money';
 import type { LocalDate } from '../lib/time';
 import type { Wh } from '../lib/units';
 import type { NamedTotal } from './day';
+import { labelKey as key } from './plug-check';
 
 /** Whole days looked back over (the per-second cache keeps 14). */
 export const RECENT_DAYS = 7;
@@ -57,8 +58,6 @@ export interface RecentAppliances {
   days: LocalDate[];
   appliances: RecentAppliance[];
 }
-
-const key = (label: string) => label.trim().toLocaleLowerCase('pt');
 
 const split = (): Record<MeterPeriod, Wh> => ({ empty: 0, full: 0, peak: 0 });
 

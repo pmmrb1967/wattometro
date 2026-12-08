@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * The plugs and circuits measuring one appliance (src/domain/device-role.ts)
+ * as the truth for what the house's Shelly recognised: a cycle found in the
+ * house's seconds is confirmed by a plug when, at the cycle's start, that
+ * plug's power rose by about the cycle's power. And a plug's uses the house
+ * did not see are told apart, so the user knows what the app missed.
+ *
+ * A plug's trace has its per-second values (the kitchen) or only its minutes
+ * (the heater, sent with --no-seconds: GET /v1/power/minutes gives each
+ * minute's peak, which for a resistive load is its power). With minutes, a
+ * cycle shorter than two whole minutes cannot be judged.
+ *
+ * The rise is the median of the plug's power just after the start minus just
+ * before (the house's own steps are matched the same way: matchToleranceW in
+ * cycles.ts), with 15 % more room: the plug and the house's Shelly measure
+ * through different hardware.
+ */
+import type { EpochSeconds } from '../lib/time';
+import { matchToleranceW, type Cycle } from './cycles';
+import { MIN_STEP_W } from './events';
+import { MISSING } from './series';
+
+/** One plug's (or circuit's) power over a day, one slot per `stepS` seconds. */
+export interface PlugTrace {
+  /** Its meter id (`device_id:channel`). */
+  meter: string;
+  /** Its name, as the user gave it. */
+  name: string;
+  start: EpochSeconds;
+  /** 1 for per-second values, 60 for minutes only. */
+  stepS: 1 | 60;
+  /** Active power, W; MISSING where nothing came. */
+  power: Int32Array;
+}
+
+/** Seconds looked at before and after a step, with per-second values. */
+const WINDOW_S = 8;
+/** Seconds skipped after the step: an appliance's start-up surge. */
+const SETTLE_S = 2;
+/** Extra room over matchToleranceW: two meters, two calibrations. */
+const SHARE_TOLERANCE = 0.15;
+/** A plug at or above this is on (the house's own detector floor). */
+export const PLUG_ON_W = MIN_STEP_W;
+/** Off for this long or less inside a use: a thermostat's pause, not the end of the use. */
+const USE_GAP_S = 180;
+/** Uses shorter than this are not reported as missed (a kettle top-up, a mixer's burst). */
+const MIN_USE_S = 60;
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 === 1
+    ? (sorted[middle] as number)
+    : Math.round(((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2);
+}
+
+/** The median of the trace's slots wholly inside [from, to); null when none has a value. */
+export function plugLevel(trace: PlugTrace, from: EpochSeconds, to: EpochSeconds): number | null {
+  const first = Math.max(0, Math.ceil((from - trace.start) / trace.stepS));
+  const last = Math.min(trace.power.length, Math.floor((to - trace.start) / trace.stepS));
+  const values: number[] = [];
+  for (let slot = first; slot < last; slot++) {
+    const watts = trace.power[slot] as number;
+    if (watts !== MISSING) values.push(watts);
+  }
+  return median(values);
+}
+
+/** How much the plug's power rose at the cycle's start; null when it cannot tell. */
+export function plugRiseW(trace: PlugTrace, cycle: Pick<Cycle, 'start' | 'end'>): number | null {
+  let before: number | null;
+  let after: number | null;
+  if (trace.stepS === 1) {
+    const on = cycle.end - cycle.start - SETTLE_S;
+    if (on < 3) return null;
+    before = plugLevel(trace, cycle.start - WINDOW_S, cycle.start);
+    after = plugLevel(
+      trace,
+      cycle.start + SETTLE_S,
+      cycle.start + SETTLE_S + Math.min(WINDOW_S, on),
+    );
+  } else {
+    // The whole minute before the one it started in, and the whole minute after.
+    const minute = cycle.start - (cycle.start % 60);
+    if (cycle.end < minute + 120) return null;
+    before = plugLevel(trace, minute - 60, minute);
+    after = plugLevel(trace, minute + 60, minute + 120);
+  }
+  return before === null || after === null ? null : after - before;
+}
+
+/** Whether a rise is the cycle's own power. */
+export function risesBy(riseW: number, cycleW: number): boolean {
+  const tolerance = Math.max(matchToleranceW(cycleW), Math.abs(cycleW) * SHARE_TOLERANCE);
+  return Math.abs(riseW - cycleW) <= tolerance;
+}
+
+/**
+ * `judgedBy`: the meters of the plugs that could tell (they had values, and
+ * a minutes-only plug a cycle long enough); a plug that could not says
+ * nothing either way. A ten-second kettle is judged by the kitchen's seconds
+ * but not by the heater's minutes: it is not counted against the heater.
+ */
+export type CycleCheck =
+  /** A plug saw it start: the appliance is on that plug. */
+  | { kind: 'confirmed'; meter: string; name: string; plugW: number; judgedBy: string[] }
+  /** The plugs that could tell were quiet then: it is not on them. */
+  | { kind: 'elsewhere'; judgedBy: string[] }
+  /** No plug could tell (no values, too short for minutes). */
+  | { kind: 'unknown'; judgedBy: string[] };
+
+export function checkCycle(cycle: Cycle, traces: readonly PlugTrace[]): CycleCheck {
+  const judgedBy: string[] = [];
+  let confirmed: { trace: PlugTrace; rise: number } | null = null;
+  for (const trace of traces) {
+    const rise = plugRiseW(trace, cycle);
+    if (rise === null) continue;
+    judgedBy.push(trace.meter);
+    if (!confirmed && risesBy(rise, cycle.powerW)) confirmed = { trace, rise };
+  }
+  if (confirmed) {
+    const { trace, rise } = confirmed;
+    return { kind: 'confirmed', meter: trace.meter, name: trace.name, plugW: rise, judgedBy };
+  }
+  return judgedBy.length > 0 ? { kind: 'elsewhere', judgedBy } : { kind: 'unknown', judgedBy: [] };
+}
+
+export interface PlugUse {
+  meter: string;
+  name: string;
+  start: EpochSeconds;
+  end: EpochSeconds;
+  /** Median power while on, W. */
+  powerW: number;
+}
+
+/** The runs of a trace at or above PLUG_ON_W, pauses up to USE_GAP_S kept inside. */
+export function plugUses(trace: PlugTrace): PlugUse[] {
+  const uses: PlugUse[] = [];
+  let start: number | null = null;
+  let lastOn = 0;
+  let values: number[] = [];
+  const close = () => {
+    if (start === null) return;
+    const from = trace.start + start * trace.stepS;
+    const end = trace.start + (lastOn + 1) * trace.stepS;
+    if (end - from >= MIN_USE_S) {
+      uses.push({
+        meter: trace.meter,
+        name: trace.name,
+        start: from,
+        end,
+        powerW: median(values) as number,
+      });
+    }
+    start = null;
+    values = [];
+  };
+  for (let slot = 0; slot < trace.power.length; slot++) {
+    const watts = trace.power[slot] as number;
+    if (watts === MISSING || watts < PLUG_ON_W) {
+      if (start !== null && (slot - lastOn) * trace.stepS > USE_GAP_S) close();
+      continue;
+    }
+    if (start === null) start = slot;
+    lastOn = slot;
+    values.push(watts);
+  }
+  close();
+  return uses;
+}
+
+export interface DayCheck {
+  /** By cycle start, for the cycles of the day. */
+  byCycle: Map<EpochSeconds, CycleCheck>;
+  /** Plug uses no confirmed cycle started in (from a little before to its end). */
+  missed: PlugUse[];
+}
+
+/** Lead before a use: the house's step can come a little before the plug's minute. */
+const MISSED_LEAD_S = 90;
+
+export function checkDay(cycles: readonly Cycle[], traces: readonly PlugTrace[]): DayCheck {
+  const byCycle = new Map<EpochSeconds, CycleCheck>();
+  for (const cycle of cycles) byCycle.set(cycle.start, checkCycle(cycle, traces));
+  const confirmed = cycles.filter((cycle) => byCycle.get(cycle.start)?.kind === 'confirmed');
+  const missed = traces
+    .flatMap(plugUses)
+    .filter(
+      (use) =>
+        !confirmed.some(
+          (cycle) =>
+            (byCycle.get(cycle.start) as { meter: string }).meter === use.meter &&
+            cycle.start >= use.start - MISSED_LEAD_S &&
+            cycle.start < use.end,
+        ),
+    )
+    .sort((a, b) => a.start - b.start);
+  return { byCycle, missed };
+}
+
+/** What the plugs said of some cycles (a group's, an appliance's): how many each confirmed. */
+export interface PlugTally {
+  meter: string;
+  name: string;
+  confirmed: number;
+  /** Of the cycles, those this plug could judge (confirmed or elsewhere). */
+  judged: number;
+  /** Mean power the plug measured, and the app, over the confirmed cycles, W. */
+  plugW: number;
+  appW: number;
+}
+
+/** The plug that confirmed most of these cycles; null when none confirmed any. */
+export function tallyCycles(
+  cycles: readonly Pick<Cycle, 'start' | 'powerW'>[],
+  byCycle: ReadonlyMap<EpochSeconds, CycleCheck>,
+): PlugTally | null {
+  const tallies = new Map<string, PlugTally & { plugSum: number; appSum: number }>();
+  for (const cycle of cycles) {
+    const check = byCycle.get(cycle.start);
+    if (check?.kind !== 'confirmed') continue;
+    const tally = tallies.get(check.meter) ?? {
+      meter: check.meter,
+      name: check.name,
+      confirmed: 0,
+      judged: 0,
+      plugW: 0,
+      appW: 0,
+      plugSum: 0,
+      appSum: 0,
+    };
+    tally.confirmed++;
+    tally.plugSum += check.plugW;
+    tally.appSum += cycle.powerW;
+    tallies.set(check.meter, tally);
+  }
+  const best = [...tallies.values()].sort((a, b) => b.confirmed - a.confirmed)[0];
+  if (!best) return null;
+  const judged = cycles.filter((cycle) =>
+    byCycle.get(cycle.start)?.judgedBy.includes(best.meter),
+  ).length;
+  return {
+    meter: best.meter,
+    name: best.name,
+    confirmed: best.confirmed,
+    judged,
+    plugW: Math.round(best.plugSum / best.confirmed),
+    appW: Math.round(best.appSum / best.confirmed),
+  };
+}
+
+/** The key recent.ts adds named appliances up by. */
+export const labelKey = (label: string) => label.trim().toLocaleLowerCase('pt');
+
+/**
+ * Over several days: each named appliance's tally (tallyCycles), by labelKey.
+ * `names` is each day's cycles' appliance (classify, appliances.ts).
+ */
+export function tallyByLabel(
+  days: readonly {
+    cycles: readonly Cycle[];
+    names: ReadonlyMap<EpochSeconds, { label: string }>;
+    byCycle: ReadonlyMap<EpochSeconds, CycleCheck>;
+  }[],
+): Map<string, PlugTally> {
+  const cycles = new Map<string, Cycle[]>();
+  const checks = new Map<EpochSeconds, CycleCheck>();
+  for (const day of days) {
+    for (const cycle of day.cycles) {
+      const named = day.names.get(cycle.start);
+      const check = day.byCycle.get(cycle.start);
+      if (!named || !check) continue;
+      const key = labelKey(named.label);
+      cycles.set(key, [...(cycles.get(key) ?? []), cycle]);
+      checks.set(cycle.start, check);
+    }
+  }
+  const tallies = new Map<string, PlugTally>();
+  for (const [key, own] of cycles) {
+    const tally = tallyCycles(own, checks);
+    if (tally) tallies.set(key, tally);
+  }
+  return tallies;
+}

@@ -9,15 +9,54 @@ import { HowItWorks } from '../components/HowItWorks';
 import { t } from '../i18n/pt-PT';
 import { formatCents } from '../lib/money';
 import { formatLocalDate } from '../lib/time';
-import { formatKwh } from '../lib/units';
+import { formatKwh, formatPower } from '../lib/units';
+import { labelKey, type PlugTally } from '../nilm/plug-check';
+import { useAppliances } from './appliances-store';
 import type { HouseholdEnergy } from './household-energy';
 import { useRecentAppliances } from './use-recent-appliances';
+import { usePlugTallies } from './use-plug-tallies';
+import { useSession } from './session';
 
 const texts = t.recentAppliances;
 
+/** Under an appliance's name: "✓ 8 de 9 confirmadas pela tomada …". */
+function PlugNote({
+  tally,
+  by,
+}: {
+  tally: PlugTally | undefined;
+  by: (meter: string, name: string) => string;
+}) {
+  if (!tally) return null;
+  return (
+    <span className="hint plug-check appliance-range">
+      {texts.plugConfirmed(
+        by(tally.meter, tally.name),
+        tally.confirmed,
+        tally.judged,
+        formatPower(tally.plugW),
+      )}
+    </span>
+  );
+}
+
 export function RecentAppliances({ energy }: { energy: HouseholdEnergy }) {
-  const { active, recent } = useRecentAppliances(energy);
+  const { me } = useSession();
+  const { active, recent, analyses } = useRecentAppliances(energy);
+  const known = useAppliances(me.householdId);
+  const tallies = usePlugTallies(
+    me.householdId,
+    energy,
+    analyses,
+    known.kind === 'ready' ? known.appliances : null,
+  );
   if (!active) return null;
+  /** "pela tomada Cozinha" or "pelo circuito …", by the device's role. */
+  const plugBy = (meter: string, name: string) =>
+    t.dayEvents.plugBy(
+      name,
+      energy.devices.find((device) => meter.startsWith(`${device.id}:`))?.role === 'circuit',
+    );
   const first = recent?.days[0];
   const last = recent?.days.at(-1);
   // A bi- or tri-hourly tariff: the machines could run in the empty period.
@@ -57,6 +96,7 @@ export function RecentAppliances({ energy }: { energy: HouseholdEnergy }) {
                     <tr key={item.label}>
                       <td>
                         <strong>{item.label}</strong>
+                        <PlugNote tally={tallies.get(labelKey(item.label))} by={plugBy} />
                       </td>
                       <td>{item.uses}</td>
                       <td>{formatKwh(item.energyWh, 2)}</td>
@@ -85,6 +125,7 @@ export function RecentAppliances({ energy }: { energy: HouseholdEnergy }) {
                 </li>
               )}
               <li>{texts.onlyNamed}</li>
+              {tallies.size > 0 && <li>{texts.plugNote}</li>}
               {recent.appliances.some((item) => item.costCents === null) && (
                 <li>
                   <Link to="/tarifarios">{t.dayEvents.noTariff}</Link>

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * The plugs' and circuits' power over a Lisbon day (src/nilm/plug-check.ts):
+ * their per-second values when they send them (seconds-cache.ts keeps them),
+ * otherwise their minutes (GET /v1/power/minutes: each minute's peak). Minute
+ * traces of days that are over are kept in memory for the page's life: a day
+ * is 1440 rows read from D1.
+ */
+import { isHouseMeter } from '../domain/device-role';
+import { nextDate, startOfLisbonDay, type LocalDate } from '../lib/time';
+import type { PlugTrace } from '../nilm/plug-check';
+import { decodeSecondsRecords, MISSING, toSeries } from '../nilm/series';
+import { fetchMinutesWithoutSeconds, type Device } from './api';
+import { shellyName } from './meters';
+import { loadDaySeconds, SETTLED_SECONDS } from './seconds-cache';
+
+/** The meters of the plugs and circuits among `meters` (E-Redes and the house's left out). */
+export function plugMeters(
+  meters: readonly { meter: string }[] | null,
+  devices: readonly Device[],
+): string[] {
+  return (meters ?? [])
+    .map((item) => item.meter)
+    .filter((meter) => meter !== 'eredes' && !isHouseMeter(meter, devices));
+}
+
+const minuteTraces = new Map<string, PlugTrace>();
+
+async function loadTrace(
+  household: string,
+  meter: string,
+  name: string,
+  day: LocalDate,
+): Promise<PlugTrace | null> {
+  const from = startOfLisbonDay(day);
+  const to = startOfLisbonDay(nextDate(day));
+  const seconds = await loadDaySeconds(household, meter, day);
+  if (!seconds.ok) return null;
+  const records = decodeSecondsRecords(seconds.records);
+  if (records.length > 0) {
+    return { meter, name, start: from, stepS: 1, power: toSeries(records, from, to).power };
+  }
+  const key = `${household}|${meter}|${day}`;
+  const kept = minuteTraces.get(key);
+  if (kept) return kept;
+  const minutes = await fetchMinutesWithoutSeconds(meter, from, to);
+  if (!minutes.ok) return null;
+  const power = new Int32Array((to - from) / 60).fill(MISSING);
+  for (const [ts, watts] of minutes.minutes) {
+    const slot = Math.floor((ts - from) / 60);
+    if (slot >= 0 && slot < power.length) power[slot] = watts;
+  }
+  const trace: PlugTrace = { meter, name, start: from, stepS: 60, power };
+  if (Date.now() / 1000 >= to + SETTLED_SECONDS) minuteTraces.set(key, trace);
+  return trace;
+}
+
+/** Each plug's trace for the day; a plug that could not be read is left out. */
+export async function loadPlugTraces(
+  household: string,
+  meters: readonly string[],
+  devices: readonly Device[],
+  day: LocalDate,
+): Promise<PlugTrace[]> {
+  const traces = await Promise.all(
+    meters.map((meter) => loadTrace(household, meter, shellyName(meter, devices), day)),
+  );
+  return traces.filter((trace): trace is PlugTrace => trace !== null);
+}

@@ -74,6 +74,24 @@ export const appliancesTexts = {
     none: 'Não há valores ao segundo deste dia.',
     summary: (minutes: number, events: number, cycles: number) =>
       `${minutes} minutos com valores ao segundo: ${events} mudanças de potência, ${cycles} ciclos de ligar e desligar.`,
+    plugBy: (name: string, circuit: boolean) =>
+      circuit ? `pelo circuito ${name}` : `pela tomada ${name}`,
+    plugConfirmed: (by: string, confirmed: number, judged: number, power: string) =>
+      judged === 1
+        ? `✓ Confirmado ${by}, que mediu ${power}.`
+        : `✓ Confirmado ${by} em ${confirmed} de ${judged} vezes; mediu ${power}.`,
+    plugDiffers: (app: string, percent: number) =>
+      `A app, pelo quadro, dá ${app}: ${percent} % de diferença. Se se repetir, volta a dar nome a este grupo.`,
+    plugCycle: (name: string) => `✓ ${name}`,
+    namedConfirmed: (by: string, confirmed: number, judged: number) =>
+      `✓ ${confirmed} de ${judged} confirmadas ${by}`,
+    plugMissedTitle: 'O que as tomadas mediram e a app não viu',
+    plugMissed: (name: string, time: string, duration: string, power: string) =>
+      `${name}: às ${time}, durante ${duration}, ${power}`,
+    plugMissedHint:
+      'A app não separa da casa um aparelho abaixo de 30 W, ligado com uma subida lenta ou ao mesmo tempo que outro. Se for sempre o mesmo, calibra-o.',
+    plugHow:
+      'Uma tomada ou um circuito com Shelly confirma um ciclo quando a potência dele subiu, no mesmo segundo, quase o mesmo que a casa (até 15 % de diferença). Uma tomada só com os minutos (sem valores ao segundo) só julga ciclos de pelo menos 2 minutos.',
     pulsing: (power: string) => `${power} aos pulsos`,
     programme: (power: string, heats: number) =>
       `${power}, programa com ${heats === 1 ? '1 aquecimento' : `${heats} aquecimentos`}`,
@@ -142,6 +160,10 @@ export const appliancesTexts = {
     title: 'Quanto custam os aparelhos',
     working: 'A analisar os últimos dias ao segundo…',
     error: 'Não foi possível ler os valores ao segundo dos últimos dias. Tenta mais tarde.',
+    plugConfirmed: (by: string, confirmed: number, judged: number, power: string) =>
+      `✓ ${confirmed} de ${judged} confirmadas ${by} (${power})`,
+    plugNote:
+      'Com uma tomada ou um circuito com Shelly, "✓ 3 de 4" diz quantas das vezes que a tomada podia julgar ela confirmou: a potência dela subiu quase o mesmo, no mesmo momento. Menos do que todas quer dizer que a app junta a este aparelho outro de potência parecida.',
     noDays: 'Ainda não há um dia inteiro com valores ao segundo.',
     intro: (days: number, first: string, last: string) =>
       days === 1

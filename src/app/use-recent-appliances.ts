@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { lisbonToday } from '../lib/time';
+import type { DayAnalysis } from '../nilm/day';
 import type { RecentAppliances as Recent } from '../nilm/recent';
 import { useAppliances } from './appliances-store';
 import type { HouseholdEnergy } from './household-energy';
-import { loadRecentAppliances } from './recent-appliances';
+import { loadRecentDays } from './recent-appliances';
 import { useSession } from './session';
 
-type Loaded = { key: string; recent: Recent | null };
+const NO_ANALYSES: DayAnalysis[] = [];
+
+type Loaded = { key: string; recent: Recent | null; analyses: DayAnalysis[] };
 
 /**
  * The last days' named appliances (also for "Tarifários"): `active` false
@@ -17,6 +20,8 @@ type Loaded = { key: string; recent: Recent | null };
 export function useRecentAppliances(energy: HouseholdEnergy): {
   active: boolean;
   recent: Recent | null | undefined;
+  /** The counted days' analyses, once `recent` is there. */
+  analyses: DayAnalysis[];
 } {
   const { me } = useSession();
   const meter = energy.houseShelly;
@@ -31,15 +36,16 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
   useEffect(() => {
     if (!meter || !appliances || appliances.length === 0 || waiting) return;
     let current = true;
-    void loadRecentAppliances({
+    void loadRecentDays({
       householdId: me.householdId,
       meter,
       today,
       shellyFrom: energy.shellyFrom,
       tariffs,
       appliances,
-    }).then((recent) => {
-      if (current) setLoaded({ key, recent });
+    }).then((loaded) => {
+      if (current)
+        setLoaded({ key, recent: loaded?.recent ?? null, analyses: loaded?.analyses ?? [] });
     });
     return () => {
       current = false;
@@ -47,5 +53,10 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
   }, [key, me.householdId, meter, today, energy.shellyFrom, tariffs, appliances, waiting]);
 
   const active = Boolean(meter && appliances && appliances.length > 0);
-  return { active, recent: active && loaded?.key === key ? loaded.recent : undefined };
+  const ready = active && loaded?.key === key;
+  return {
+    active,
+    recent: ready ? loaded.recent : undefined,
+    analyses: ready ? loaded.analyses : NO_ANALYSES,
+  };
 }

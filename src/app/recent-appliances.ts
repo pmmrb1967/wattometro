@@ -32,7 +32,13 @@ export interface RecentInput {
   appliances: readonly Appliance[];
 }
 
-let latest: { key: string; result: Promise<RecentAppliances | null> } | null = null;
+/** The summary, and each counted day's analysis (for the plugs' check: plug-tallies.ts). */
+export interface RecentDays {
+  recent: RecentAppliances;
+  analyses: DayAnalysis[];
+}
+
+let latest: { key: string; result: Promise<RecentDays | null> } | null = null;
 
 const keyOf = (input: RecentInput) =>
   JSON.stringify([
@@ -47,14 +53,14 @@ const keyOf = (input: RecentInput) =>
 /** Lets the page draw between days (each takes a moment to analyse). */
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function load(input: RecentInput): Promise<RecentAppliances | null> {
+async function load(input: RecentInput): Promise<RecentDays | null> {
   const wanted: LocalDate[] = [];
   for (let back = 1; back <= RECENT_DAYS; back++) {
     const day = addDays(input.today, -back);
     if (input.shellyFrom && day < input.shellyFrom) break;
     wanted.push(day);
   }
-  if (wanted.length === 0) return recentAppliances([]);
+  if (wanted.length === 0) return { recent: recentAppliances([]), analyses: [] };
   // The days already worked out (on any device) are not read again from their seconds.
   const stored = await storedAnalyses(
     input.meter,
@@ -62,6 +68,7 @@ async function load(input: RecentInput): Promise<RecentAppliances | null> {
     wanted[0] as LocalDate,
   );
   const worked: DayAnalysis[] = [];
+  const analyses: DayAnalysis[] = [];
   const days: RecentDay[] = [];
   for (const day of wanted) {
     let analysis = stored.get(day);
@@ -72,6 +79,7 @@ async function load(input: RecentInput): Promise<RecentAppliances | null> {
       worked.push(analysis);
       await breathe();
     }
+    analyses.push(analysis);
     const tariff = input.tariffs ? tariffOn(input.tariffs, day) : null;
     days.push({
       day,
@@ -83,11 +91,18 @@ async function load(input: RecentInput): Promise<RecentAppliances | null> {
   }
   // Best effort: a failed save only means working the day out again next time.
   if (worked.length > 0) void keepAnalyses(input.meter, worked);
-  return recentAppliances(days);
+  const recent = recentAppliances(days);
+  // The days the summary counted, for the plugs to check the same uses.
+  return { recent, analyses: analyses.filter((analysis) => recent.days.includes(analysis.day)) };
 }
 
 /** Null when a day could not be read. */
 export function loadRecentAppliances(input: RecentInput): Promise<RecentAppliances | null> {
+  return loadRecentDays(input).then((loaded) => loaded?.recent ?? null);
+}
+
+/** The same, with the days' analyses. */
+export function loadRecentDays(input: RecentInput): Promise<RecentDays | null> {
   const key = keyOf(input);
   if (latest?.key !== key) {
     const result = load(input);

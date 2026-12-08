@@ -2937,6 +2937,21 @@ a.button-link {
   font-size: var(--fs-md);
 }
 
+/* A plug confirmed it (src/nilm/plug-check.ts). */
+.plug-check {
+  color: var(--ok);
+}
+
+.plug-missed h3 {
+  margin: 12px 0 4px;
+  font-size: var(--fs-md);
+}
+
+.plug-missed ul {
+  margin: 0 0 4px;
+  padding-left: 1.2em;
+}
+
 .appliance-range {
   display: block;
   white-space: nowrap;

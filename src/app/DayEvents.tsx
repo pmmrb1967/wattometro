@@ -53,6 +53,15 @@ import { programmeText } from './programme-text';
 import { useEquipment } from './equipment-store';
 import type { HouseholdEnergy } from './household-energy';
 import { loadDaySeconds } from './seconds-cache';
+import {
+  checkDay,
+  type CycleCheck,
+  tallyCycles,
+  type DayCheck,
+  type PlugTally,
+  type PlugTrace,
+} from '../nilm/plug-check';
+import { loadPlugTraces, plugMeters } from './plug-traces';
 import { failureText, useSession } from './session';
 
 const texts = t.dayEvents;
@@ -102,6 +111,48 @@ function FridgeLine({
             costCents === null ? null : formatDayCost(costCents),
           )}
     </p>
+  );
+}
+
+/**
+ * What a plug said of some cycles: "✓ Confirmado pela tomada Cozinha…", and
+ * how far the app's power is from the plug's when that is more than 10 %.
+ */
+function PlugLine({ tally, by }: { tally: PlugTally; by: string }) {
+  const differs =
+    tally.plugW > 0 ? Math.round((Math.abs(tally.appW - tally.plugW) * 100) / tally.plugW) : 0;
+  return (
+    <>
+      <p className="hint plug-check">
+        {texts.plugConfirmed(by, tally.confirmed, tally.judged, formatPower(tally.plugW))}
+      </p>
+      {differs > 10 && (
+        <p className="hint">{texts.plugDiffers(formatPower(tally.appW), differs)}</p>
+      )}
+    </>
+  );
+}
+
+/** " · ✓ Cozinha" after a cycle a plug saw start. */
+function CycleCheckNote({ check }: { check: CycleCheck | undefined }) {
+  if (check?.kind !== 'confirmed') return null;
+  return <span className="plug-check">{` · ${texts.plugCycle(check.name)}`}</span>;
+}
+
+/** " · ✓ 3 de 4 confirmadas pela tomada Cozinha", after a named appliance's day. */
+function NamedPlugNote({
+  tally,
+  by,
+}: {
+  tally: PlugTally | undefined;
+  by: (tally: PlugTally) => string;
+}) {
+  if (!tally) return null;
+  return (
+    <span className="hint plug-check">
+      {' · '}
+      {texts.namedConfirmed(by(tally), tally.confirmed, tally.judged)}
+    </span>
   );
 }
 
@@ -364,6 +415,9 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
   // The group being named: its first cycle's start.
   const [naming, setNaming] = useState<number | null>(null);
   const [order, setOrder] = useState<GroupOrder>(loadOrder);
+  // The plugs and circuits that can confirm the cycles (src/nilm/plug-check.ts).
+  const plugKey = plugMeters(energy.meters, energy.devices).join(',');
+  const [traces, setTraces] = useState<{ day: LocalDate; traces: PlugTrace[] } | null>(null);
 
   function chooseOrder(next: GroupOrder) {
     setOrder(next);
@@ -387,6 +441,32 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
     return analyseDay(decodeSecondsRecords(loaded.records), loaded.day);
   }, [loaded]);
 
+  const devices = energy.devices;
+  useEffect(() => {
+    if (!meter || plugKey === '') return;
+    let current = true;
+    void loadPlugTraces(me.householdId, plugKey.split(','), devices, day).then((list) => {
+      if (current) setTraces({ day, traces: list });
+    });
+    return () => {
+      current = false;
+    };
+  }, [me.householdId, meter, plugKey, devices, day]);
+
+  const check = useMemo<DayCheck | null>(
+    () =>
+      result && traces && traces.day === result.day && traces.traces.length > 0
+        ? checkDay(result.cycles, traces.traces)
+        : null,
+    [result, traces],
+  );
+  /** "pela tomada Cozinha" or "pelo circuito Cozinha", by the device's role. */
+  const plugBy = (tally: Pick<PlugTally, 'meter' | 'name'>) =>
+    texts.plugBy(
+      tally.name,
+      devices.find((device) => tally.meter.startsWith(`${device.id}:`))?.role === 'circuit',
+    );
+
   const appliances = known.kind === 'ready' ? known.appliances : null;
   const equipment = useEquipment(me.householdId);
   const register = equipment.kind === 'ready' ? equipment.items : [];
@@ -395,6 +475,19 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
     () => (result && appliances ? nameDay(result, appliances, tariff) : null),
     [result, appliances, tariff],
   );
+
+  // Each named appliance's cycles, as the plugs saw them.
+  const namedTallies = useMemo(() => {
+    const tallies = new Map<string, PlugTally>();
+    if (!check || !result || !named) return tallies;
+    for (const total of named.totals) {
+      const id = total.appliance.id;
+      const own = result.cycles.filter((cycle) => named.byCycle.get(cycle.start)?.id === id);
+      const tally = tallyCycles(own, check.byCycle);
+      if (tally) tallies.set(id, tally);
+    }
+    return tallies;
+  }, [check, result, named]);
 
   const groups = useMemo(() => {
     if (!result) return [];
@@ -464,6 +557,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                         formatKwh(total.energyWh, 2),
                         total.costCents === null ? null : formatDayCost(total.costCents),
                       )}
+                      <NamedPlugNote tally={namedTallies.get(total.appliance.id)} by={plugBy} />
                     </span>
                   </li>
                 ))}
@@ -496,6 +590,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                       ?.programmes
                   : undefined;
                 const uses = manual && manual.length > 0 ? programmeUses(group.cycles, manual) : [];
+                const tally = check ? tallyCycles(group.cycles, check.byCycle) : null;
                 const when =
                   group.count === 1
                     ? texts.once(formatLisbonTime(first), formatDuration(group.durationS))
@@ -537,6 +632,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                           formatDuration(appliance.maxDurationS),
                         )}`}
                     </p>
+                    {tally && <PlugLine tally={tally} by={plugBy(tally)} />}
                     {uses.map((use) => (
                       <p key={use.start} className="hint programme-line">
                         {group.count > 1 && `${formatLisbonTime(use.start)}: `}
@@ -554,6 +650,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                                 formatDuration(cycle.durationS),
                               )}
                               {` · ${formatKwh(cycle.energyWh, 2)}`}
+                              <CycleCheckNote check={check?.byCycle.get(cycle.start)} />
                             </li>
                           ))}
                         </ol>
@@ -576,9 +673,28 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
               })}
             </ol>
           )}
+          {check && check.missed.length > 0 && (
+            <div className="plug-missed">
+              <h3>{texts.plugMissedTitle}</h3>
+              <ul>
+                {check.missed.map((use) => (
+                  <li key={`${use.meter}:${use.start}`}>
+                    {texts.plugMissed(
+                      use.name,
+                      formatLisbonTime(use.start),
+                      formatDuration(use.end - use.start),
+                      formatPower(use.powerW),
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="hint">{texts.plugMissedHint}</p>
+            </div>
+          )}
           <HowItWorks>
             <ul className="hint caveats">
               <li>{texts.how}</li>
+              {plugKey !== '' && <li>{texts.plugHow}</li>}
               <li>{texts.limits}</li>
               <li>{texts.unreliableNote}</li>
               <li>{texts.loadKindNote}</li>
