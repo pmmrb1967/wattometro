@@ -116,7 +116,7 @@ export function Consumption() {
   const header = (
     <>
       <h1>{texts.title}</h1>
-      <ConsumptionTabs appliances={Boolean(energy.houseShelly)} />
+      <ConsumptionTabs appliances={energy.meters === null ? null : Boolean(energy.houseShelly)} />
       <p className="lead">{texts.intro}</p>
     </>
   );

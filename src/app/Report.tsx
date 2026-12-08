@@ -148,7 +148,9 @@ export function Report() {
   }, [chart, meter, energy.compare, energy.shellyFrom]);
 
   const [generated] = useState(() => formatLisbonDateTime(Math.floor(Date.now() / 1000)));
-  const tabs = <ConsumptionTabs appliances={Boolean(energy.houseShelly)} />;
+  const tabs = (
+    <ConsumptionTabs appliances={energy.meters === null ? null : Boolean(energy.houseShelly)} />
+  );
   if (error) {
     return (
       <>
