@@ -28,6 +28,8 @@ import { BackupReminder } from './BackupSection';
 const REFRESH_MS = 60_000;
 /** The script sends every minute: three without news means something is wrong. */
 const STALE_SECONDS = 180;
+/** A plug at rest sends every 5 minutes (shelly/wattometro-plug.js, plug-0.3.0). */
+const PLUG_STALE_SECONDS = 420;
 const WARN_DATABASE_SHARE = 0.8;
 
 /** Today's cost so far: energy by period, the day's fixed term and taxes, with VAT. */
@@ -392,7 +394,7 @@ function PlugsCard({
               </strong>
               {plug.lastSeenAt === null ? (
                 <span className="error">{t.now.neverSeen}</span>
-              ) : silentFor !== null && silentFor > STALE_SECONDS ? (
+              ) : silentFor !== null && silentFor > PLUG_STALE_SECONDS ? (
                 <span className="error">{t.now.stale(Math.floor(silentFor / 60))}</span>
               ) : (
                 <span>

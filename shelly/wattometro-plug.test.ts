@@ -194,9 +194,8 @@ const minutes = () => db.prepare('SELECT * FROM readings_1m ORDER BY ts').all() 
 
 describe('the plug script', () => {
   it('sends each minute with its energy, power, voltage and per-second values', async () => {
-    // A steady load: the server keeps a plug's steady seconds only as the
-    // minute (server/src/ingest.ts); as the whole house's, to read what was sent.
-    await sql.run("UPDATE devices SET role = 'house' WHERE id = ?", deviceId);
+    // A load that moves (±10 W): its seconds are sent; a steady one's are not (below).
+    plug.power = (clock) => (clock % 2 === 0 ? 1440 : 1460);
     plug.run();
     await plug.advance(10 + 3 * 60 + 10);
     const stored = minutes();
@@ -207,7 +206,8 @@ describe('the plug script', () => {
         channel: 0,
         samples: 60,
         power_avg_w: 1450,
-        power_max_w: 1450,
+        power_min_w: 1440,
+        power_max_w: 1460,
         voltage_avg_dv: 2285,
         pf_avg_pct: 100,
       });
@@ -223,12 +223,12 @@ describe('the plug script', () => {
       data: Uint8Array;
     };
     const decoded = decodeSeconds(new Uint8Array(seconds.data));
-    expect(decoded.power.every((p) => p === 1450)).toBe(true);
+    expect(decoded.power.every((p) => p === 1440 || p === 1460)).toBe(true);
     expect(decoded.voltage.every((u) => u === 2285)).toBe(true);
     // Purely resistive: no non-active power.
     expect(decoded.nonActive.every((q) => q === 0)).toBe(true);
     const sent = JSON.parse(plug.requests[0]!.body) as Record<string, unknown>;
-    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.2.0', m: 'S3PL-30110EU', fw: '2.2.0' });
+    expect(sent).toMatchObject({ v: 1, sv: 'plug-0.3.0', m: 'S3PL-30110EU', fw: '2.2.0' });
     // No boot time: an outage is the panel's Shelly to tell.
     expect(sent.b).toBeUndefined();
     expect(db.prepare('SELECT COUNT(*) AS n FROM outages').get()).toEqual({ n: 0 });
@@ -268,26 +268,60 @@ describe('the plug script', () => {
   });
 
   it('gives a motor its non-active power from V × I', async () => {
-    // A steady load: the server keeps a plug's steady seconds only as the
-    // minute (server/src/ingest.ts); as the whole house's, to read what was sent.
-    await sql.run("UPDATE devices SET role = 'house' WHERE id = ?", deviceId);
-    // 300 W at a power factor of 0.6: 500 VA, so 400 var.
-    plug.power = () => 300;
+    // About 300 W at a power factor of 0.6: 500 VA, so 400 var (4/3 of P).
+    plug.power = (clock) => (clock % 2 === 0 ? 290 : 310);
     plug.apparentRatio = 1 / 0.6;
     plug.run();
     await plug.advance(10 + 60 + 10);
     const row = db.prepare('SELECT data FROM readings_1s ORDER BY ts DESC LIMIT 1').get() as {
       data: Uint8Array;
     };
-    const { nonActive } = decodeSeconds(new Uint8Array(row.data));
-    expect(nonActive.every((q) => q !== null && Math.abs(q - 400) <= 2)).toBe(true);
+    const { power, nonActive } = decodeSeconds(new Uint8Array(row.data));
+    nonActive.forEach((q, second) => {
+      expect(Math.abs(q! - (power[second]! * 4) / 3)).toBeLessThanOrEqual(2);
+    });
     expect(minutes().at(-1)?.pf_avg_pct).toBe(60);
+  });
+
+  it('sends a steady minute without its seconds, with its apparent peak', async () => {
+    plug.run();
+    await plug.advance(10 + 3 * 60 + 10);
+    expect(minutes().length).toBeGreaterThanOrEqual(3);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM readings_1s').get()).toEqual({ n: 0 });
+    expect(plug.requests.every((request) => !request.body.includes('"p":'))).toBe(true);
+    expect(minutes().every((row) => row.apparent_max_va === 1450)).toBe(true);
+  });
+
+  it('holds idle minutes and sends them together, every 5 minutes', async () => {
+    plug.power = () => 0;
+    plug.run();
+    await plug.advance(10 + 16 * 60);
+    // The first minute goes at once (the server learns the relay), then one request per 5.
+    expect(plug.requests.length).toBeLessThanOrEqual(4);
+    const ts = minutes().map((row) => row.ts);
+    expect(ts.length).toBeGreaterThanOrEqual(11);
+    expect(ts).toEqual(ts.map((_, i) => ts[0]! + 60 * i));
+  });
+
+  it('sends at once when a load starts, with the idle minutes before it', async () => {
+    const loadFrom = START + 10 + 3 * 60;
+    plug.power = (clock) => (clock >= loadFrom ? 1450 : 0);
+    plug.run();
+    await plug.advance(10 + 3 * 60);
+    const before = plug.requests.length;
+    // The minute the load started in closes, and goes with those waiting.
+    await plug.advance(60 + 5);
+    expect(plug.requests.length).toBe(before + 1);
+    const ts = minutes().map((row) => row.ts);
+    expect(ts).toEqual(ts.map((_, i) => ts[0]! + 60 * i));
+    expect(minutes().at(-1)).toMatchObject({ power_max_w: 1450 });
   });
 
   it('counts nothing while the plug draws nothing', async () => {
     plug.power = () => 0;
     plug.run();
-    await plug.advance(10 + 2 * 60 + 10);
+    await plug.advance(10 + 6 * 60 + 10);
+    expect(minutes().length).toBeGreaterThan(0);
     for (const row of minutes()) {
       expect(row).toMatchObject({ energy_wh: 0, power_max_w: 0, pf_avg_pct: 100 });
     }
@@ -297,7 +331,7 @@ describe('the plug script', () => {
     plug.run();
     await plug.advance(10 + 60 + 5);
     const sent = () => JSON.parse(plug.requests.at(-1)!.body) as { o?: boolean; k?: number };
-    expect(sent()).toMatchObject({ sv: 'plug-0.2.0', o: true });
+    expect(sent()).toMatchObject({ sv: 'plug-0.3.0', o: true });
     expect(sent().k).toBeUndefined();
 
     await orderSwitch(sql, householdId, deviceId, { turnOn: false, source: 'user' }, plug.clock);

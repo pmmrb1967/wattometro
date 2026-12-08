@@ -46,7 +46,8 @@ export const homeTexts = {
       keepOnConfirm: (name: string, note: string | null) =>
         `${name} tem ligado ${note ? `"${note}"` : 'um aparelho'}, que não deve ser interrompido. Desligar mesmo assim?`,
       shedAt: (time: string) => `Desligada pela app às ${time}, perto do corte`,
-      pendingNote: 'A ordem chega à tomada com o envio do minuto seguinte: até cerca de 1 minuto.',
+      pendingNote:
+        'A ordem chega à tomada com o envio seguinte: até cerca de 1 minuto se estiver a gastar, até 5 minutos se estiver parada (sem nada ligado, junta os minutos num só envio).',
       switchFailed: 'Não foi possível enviar a ordem. Tenta outra vez.',
     },
     databaseNear: (used: number, limit: number) =>

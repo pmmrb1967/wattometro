@@ -20,6 +20,8 @@ Uma linha de `readings_1s` guarda um minuto de um canal de um aparelho. A coluna
 
 Nas tomadas e circuitos (qualquer dispositivo que não seja a casa inteira: `src/domain/device-role.ts`) o servidor **não guarda os valores ao segundo de um minuto estável**, em que a potência ativa variou no máximo 5 W (`STEADY_W`, `server/src/ingest.ts`). Fica só a linha do minuto, com o pico aparente; a app desenha esse minuto à sua potência média (`GET /v1/power/minutes` dá `[ts, pico, média]`). É a maior parte do dia de uma tomada: medido a 7–8/12/2026, a da cozinha esteve a 0 W em 100 % dos minutos e a do aquecedor em 95 %. Os minutos em que a potência mexeu (ligar, desligar, um ciclo) guardam-se inteiros, e é deles que a confirmação dos aparelhos precisa. Os da casa inteira guardam-se sempre: é deles que a app reconhece os aparelhos.
 
+Desde o `plug-0.3.0` o próprio script da tomada já não envia os valores ao segundo de um minuto estável (a mesma tolerância de 5 W), só o minuto com o pico aparente em `sx`; e, com a tomada parada (todos os minutos à espera com pico ≤ 5 W), junta os minutos e envia-os de 5 em 5 minutos em vez de minuto a minuto (`shelly/wattometro-plug.js`; `docs/shelly.md`, «O script das tomadas»). As linhas guardadas são as mesmas; o que baixa são os pedidos e o tráfego.
+
 As tomadas e circuitos têm também retenção própria, mais curta (`PLUG_RETENTION_1S_DAYS` e `PLUG_RETENTION_1M_DAYS` em `server/wrangler.toml`): **30 dias** de valores ao segundo e **12 meses** de minutos. Os quartos de hora e os dias ficam para sempre, como os da casa.
 
 ## Porquê estas grandezas

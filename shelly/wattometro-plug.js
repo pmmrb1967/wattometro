@@ -16,6 +16,13 @@
 // KVS (wattometro_cmd) across restarts, so a button pressed on the plug
 // afterwards is never undone by an old order. The script decides nothing.
 //
+// Less to send (plug-0.3.0, docs/readings-1s.md "Tomadas e circuitos"): a
+// steady minute (power within STEADY_W) goes without its seconds, with its
+// apparent peak in "sx", as the server keeps it anyway; and while the plug is
+// idle (every queued minute at most IDLE_W) the minutes wait and go together
+// every IDLE_EVERY seconds. A minute with any load, a relay that changed or an
+// order just applied is sent at once, as before.
+//
 // Configuration (KVS, set once; restart the script after changing it). With an
 // underscore: the Plug M Gen3 on firmware 2.2.0 refuses keys with dots
 // (docs/shelly.md, "Tomadas"):
@@ -28,7 +35,7 @@
 //
 // Conservative JavaScript on purpose: the Shelly interpreter is a subset.
 
-let SCRIPT_VERSION = 'plug-0.2.0';
+let SCRIPT_VERSION = 'plug-0.3.0';
 let FORMAT = 1;
 // Sizing as for the EM Gen3 (shelly/wattometro.js): a request needs about
 // SEND_OVERHEAD + SEND_FACTOR × body bytes at its peak.
@@ -47,6 +54,12 @@ let COUNTER_SETTLE = 0;
 let CLOCK_TOLERANCE = 60;
 let CLOCK_JUMP = 30;
 let CHANNEL = 0;
+// The same tolerance as the server's (server/src/ingest.ts, STEADY_W).
+let STEADY_W = 5;
+// At most this many watts all minute: idle (off, or a charger on standby).
+let IDLE_W = 5;
+// Idle minutes wait at most this long before they are sent.
+let IDLE_EVERY = 300;
 
 let cfg = { url: null, token: null, seconds: null, cmd: null };
 let applied = 0; // the id of the last order applied (0: none yet)
@@ -67,6 +80,11 @@ let lastNow = 0;
 let clockOffset = 0;
 let lastRaw = null;
 let sentRaw = 0;
+// What the last request that got through said: the relay and the last order.
+let toldRelay = null;
+let toldApplied = -1;
+let sentRelay = null;
+let sentApplied = -1;
 
 function clamp(value) {
   if (value > INT16) return INT16;
@@ -166,7 +184,7 @@ function closeMinute() {
       pf: sumS > 0 ? Math.round((100 * sumP) / sumS) : 100
     };
     let seconds = null;
-    if (cfg.seconds) {
+    if (cfg.seconds && px - pn > STEADY_W) {
       seconds =
         ',"p":' +
         JSON.stringify(cur.p) +
@@ -178,7 +196,7 @@ function closeMinute() {
       // The highest apparent power of the minute stands in for the seconds.
       aggregate.sx = Math.max(0, px, Math.min(INT16, Math.round(cur.sx)));
     }
-    done = { a: aggregate, s: seconds };
+    done = { a: aggregate, s: seconds, idle: px <= IDLE_W };
   }
 }
 
@@ -190,7 +208,7 @@ function settleMinute() {
       // A total that went down was reset: count what it holds now.
       done.a.e = Math.min(1000, counter >= base ? counter - base : counter);
     }
-    queue.push({ t: done.a.t, a: JSON.stringify(done.a), s: done.s, sent: 0 });
+    queue.push({ t: done.a.t, a: JSON.stringify(done.a), s: done.s, idle: done.idle, sent: 0 });
     done = null;
     trimQueue();
   }
@@ -234,6 +252,14 @@ function backoff(seconds) {
   nextSend = lastNow + wait;
 }
 
+// Idle minutes wait, unless the relay or the last order is news to the server.
+function worthSending(now, relay) {
+  if (relay !== toldRelay || applied !== toldApplied) return true;
+  if (now - queue[0].t >= IDLE_EVERY) return true;
+  for (let i = 0; i < queue.length; i++) if (!queue[i].idle) return true;
+  return false;
+}
+
 function onSent(result, errorCode, errorMessage) {
   sending = false;
   let seq = sendSeq;
@@ -249,7 +275,11 @@ function onSent(result, errorCode, errorMessage) {
     return;
   }
   if (code >= 300) print('wattometro: dropped minutes, server answered', code);
-  else followServerClock(result.body);
+  else {
+    toldRelay = sentRelay;
+    toldApplied = sentApplied;
+    followServerClock(result.body);
+  }
   let kept = [];
   for (let i = 0; i < queue.length; i++) if (queue[i].sent !== seq) kept.push(queue[i]);
   queue = kept;
@@ -276,10 +306,11 @@ function followServerClock(body) {
 
 function maybeSend(now) {
   if (sending || now < nextSend || !cfg.url || !cfg.token || queue.length === 0) return;
+  let relay = relayOn();
+  if (!worthSending(now, relay)) return;
   let free = memoryFree();
   let budget = MAX_BODY;
   if (free !== null) budget = Math.min(MAX_BODY, Math.floor((free - SEND_OVERHEAD) / SEND_FACTOR));
-  let relay = relayOn();
   let head =
     '{"v":' +
     FORMAT +
@@ -308,6 +339,8 @@ function maybeSend(now) {
   for (let i = 0; i < parts.length; i++) queue[i].sent = sendSeq;
   sending = true;
   sentRaw = lastRaw;
+  sentRelay = relay;
+  sentApplied = applied;
   Shelly.call(
     'HTTP.Request',
     {
