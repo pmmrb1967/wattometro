@@ -10,7 +10,7 @@ import { createUser } from '../../server/src/repo/users';
 import { ROWS_WRITTEN_LIMIT } from '../../server/src/routes/admin';
 import { memorySql } from '../../server/test/sqlite';
 import { makeCopy } from './copy';
-import { MAX_RESTORE_ROWS, type Row } from './format';
+import { MAX_RESTORE_ROWS, ROW_SCHEMAS, type Row } from './format';
 import {
   chunks,
   openCopy,
@@ -95,6 +95,12 @@ describe('the sealed file', () => {
 });
 
 describe('chunks', () => {
+  it("puts back a copy made before the plugs' settings as the whole house's Shelly", () => {
+    const before = ['d1', 'Quadro', null, '0.4.1', 'hash', 1, 2, null, '2.1.0'];
+    expect(ROW_SCHEMAS.devices.parse(before)).toEqual([...before, 'house', 0, 0, null, null]);
+    expect(ROW_SCHEMAS.devices.safeParse(before.slice(0, 8)).success).toBe(false);
+  });
+
   it('splits a page into parts the server takes', () => {
     const rows: Row[] = Array.from({ length: MAX_RESTORE_ROWS * 2 + 3 }, (_, index) => [index]);
     expect(chunks(rows, 0).map((part) => part.length)).toEqual([
@@ -114,6 +120,10 @@ describe('a copy made and put back', () => {
     source.db.exec(`
       INSERT INTO devices (id, household_id, name, token_hash, created_at)
         VALUES ('d1', '${source.household}', 'Quadro', 'hash', 1);
+      INSERT INTO devices (id, household_id, name, token_hash, created_at, role, keep_on,
+          keep_on_note, appliance_labels, relay_on, other_since, other_w)
+        VALUES ('p1', '${source.household}', 'Quarto', 'hash2', 2, 'appliance', 1, 'Arca',
+          '["Aquecedor 1R","Aquecedor 2R"]', 1, 100, 2010);
       INSERT INTO tariffs (id, household_id, valid_from, power_va, option, cycle, periods_map,
           fixed_per_day, price_simple, iec_per_kwh, cav_per_month, dgeg_per_month, large_family,
           created_at)
@@ -134,8 +144,8 @@ describe('a copy made and put back', () => {
       () => NOW,
     );
     if (!made.ok) throw new Error(made.reason);
-    expect(made.rows).toBe(2103);
-    expect(seen.at(-1)).toBe(2103);
+    expect(made.rows).toBe(2104);
+    expect(seen.at(-1)).toBe(2104);
     const text = openBackup(Buffer.from(made.file), PASSWORD).toString();
     expect(JSON.parse(text.split('\n')[0]!)).toEqual({
       format: 'wattometro-casa',
@@ -151,8 +161,8 @@ describe('a copy made and put back', () => {
     });
     const opened = await openCopy(made.file, PASSWORD);
     if (!opened.ok) throw new Error(opened.reason);
-    expect(opened.copy.total).toBe(2103);
-    expect(opened.copy.totals).toMatchObject({ minutes: 2100, devices: 1, tariffs: 1 });
+    expect(opened.copy.total).toBe(2104);
+    expect(opened.copy.totals).toMatchObject({ minutes: 2100, devices: 2, tariffs: 1 });
 
     // Into another server whose day of writes is nearly used up.
     const target = await server();
@@ -166,7 +176,25 @@ describe('a copy made and put back', () => {
     await resumeRestore(target.household, MIDNIGHT - 1);
     expect(await restoreProgress()).toMatchObject({ done: 0 });
     await resumeRestore(target.household, MIDNIGHT);
-    expect(await restoreProgress()).toMatchObject({ finished: true, done: 2103, written: 2103 });
+    expect(await restoreProgress()).toMatchObject({ finished: true, done: 2104, written: 2104 });
+    // A plug's settings come back; what it last reported and its warning do not.
+    expect(
+      target.db
+        .prepare(
+          `SELECT name, role, can_shed, keep_on, keep_on_note, appliance_labels, relay_on, other_since
+           FROM devices WHERE id = 'p1'`,
+        )
+        .get(),
+    ).toEqual({
+      name: 'Quarto',
+      role: 'appliance',
+      can_shed: 0,
+      keep_on: 1,
+      keep_on_note: 'Arca',
+      appliance_labels: '["Aquecedor 1R","Aquecedor 2R"]',
+      relay_on: null,
+      other_since: null,
+    });
     const minutes = target.db
       .prepare('SELECT COUNT(*) AS n FROM readings_1m WHERE household_id = ?')
       .get(target.household);

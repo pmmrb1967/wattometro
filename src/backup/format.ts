@@ -16,7 +16,13 @@
 import { z } from 'zod';
 
 type ColumnType = 'int' | 'int?' | 'text' | 'text?' | 'blob';
-type Column = readonly [name: string, type: ColumnType];
+/**
+ * A column added after copies were already made goes at the end of its
+ * section, with the value a copy without it puts back (the database's default).
+ */
+type Column =
+  | readonly [name: string, type: ColumnType]
+  | readonly [name: string, type: ColumnType, added: CellValue];
 
 /** Longest text kept in a column (equipment notes and programmes are the long ones). */
 const MAX_TEXT = 20_000;
@@ -83,6 +89,13 @@ export const SECTIONS = {
     ['last_seen_at', 'int?'],
     ['revoked_at', 'int?'],
     ['firmware', 'text?'],
+    // Added 2026-12-09: what it measures, how the app may switch it, what is
+    // plugged into it (migrations 0035 to 0037). Not its relay or warnings: those are live.
+    ['role', 'text', 'house'],
+    ['can_shed', 'int', 0],
+    ['keep_on', 'int', 0],
+    ['keep_on_note', 'text?', null],
+    ['appliance_labels', 'text?', null],
   ],
   equipment: [
     ['id', 'text'],
@@ -215,7 +228,16 @@ export type Row = CellValue[];
 
 function rowSchema(columns: readonly Column[]): z.ZodType<Row> {
   const cells = columns.map(([, type]) => COLUMN_SCHEMAS[type]);
-  return z.tuple(cells as [z.ZodType<CellValue>, ...z.ZodType<CellValue>[]]);
+  const whole = z.tuple(cells as [z.ZodType<CellValue>, ...z.ZodType<CellValue>[]]);
+  const added = columns.findIndex((column) => column.length === 3);
+  if (added === -1) return whole;
+  // An older copy's row stops before the added columns: they take their value.
+  return z
+    .array(z.unknown())
+    .min(added)
+    .max(columns.length)
+    .transform((row) => [...row, ...columns.slice(row.length).map((column) => column[2] ?? null)])
+    .pipe(whole) as unknown as z.ZodType<Row>;
 }
 
 export const ROW_SCHEMAS = Object.fromEntries(
