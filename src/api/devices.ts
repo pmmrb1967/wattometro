@@ -27,10 +27,7 @@ const Device = z.object({
   /** What is plugged into it (src/domain/plug-appliance.ts); null: several, never warned about. */
   applianceLabels: z.array(z.string()).nullable().default(null),
   /** A use of another power the server found, until dismissed. */
-  other: z
-    .object({ since: z.number().int(), powerW: z.number().int() })
-    .nullable()
-    .default(null),
+  other: z.object({ since: z.number().int(), powerW: z.number().int() }).nullable().default(null),
   /** The latest order for its relay; doneAt null while on its way. */
   command: z
     .object({
