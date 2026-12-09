@@ -13,6 +13,7 @@ import {
   mostlyOnPlug,
   plugOwners,
   renameByPlugs,
+  withPlugged,
   tallyCycles,
   type CycleCheck,
   type PlugTrace,
@@ -363,6 +364,25 @@ describe('the plugs as the truth for the names', () => {
     };
     expect(renameByPlugs(more, plugOwners([day]), [heater, kettle]).get(unnamed.start)?.label).toBe(
       'Aquecedor 2R',
+    );
+  });
+});
+
+describe('withPlugged', () => {
+  it('puts what the user said over what was seen, and leaves a plug for several as seen', () => {
+    const seen = new Map([
+      ['q:0', new Set(['chaleira'])],
+      ['k:0', new Set(['airfryer'])],
+    ]);
+    const owners = withPlugged(seen, [
+      { id: 'q', applianceLabels: ['Aquecedor 1R', 'Aquecedor 2R'] },
+      { id: 'k', applianceLabels: null },
+    ]);
+    expect(owners).toEqual(
+      new Map([
+        ['q:0', new Set(['aquecedor 1r', 'aquecedor 2r'])],
+        ['k:0', new Set(['airfryer'])],
+      ]),
     );
   });
 });

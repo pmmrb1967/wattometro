@@ -59,6 +59,7 @@ import {
   mostlyOnPlug,
   plugOwners,
   renameByPlugs,
+  withPlugged,
   tallyCycles,
   type DayCheck,
   type PlugTally,
@@ -490,8 +491,13 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
       names: classify(result.cycles, appliances),
       byCycle: check.byCycle,
     };
-    return nameDay(result, appliances, tariff, renameByPlugs(day, plugOwners([day]), appliances));
-  }, [result, appliances, tariff, check]);
+    return nameDay(
+      result,
+      appliances,
+      tariff,
+      renameByPlugs(day, withPlugged(plugOwners([day]), devices), appliances),
+    );
+  }, [result, appliances, tariff, check, devices]);
 
   // Each named appliance's cycles, as the plugs saw them.
   const namedTallies = useMemo(() => {

@@ -357,6 +357,50 @@ function PlugSwitch({
 }
 
 /**
+ * Another appliance on a plug, as the server found it (src/domain/plug-appliance.ts):
+ * "Sim, mudei" opens the plug's settings, "Não" forgets it until the next use.
+ */
+function PlugOther({
+  device,
+  dismiss,
+}: {
+  device: Device | undefined;
+  dismiss: (id: string) => Promise<{ ok: boolean }>;
+}) {
+  const texts = t.now.plugs;
+  const [busy, setBusy] = useState(false);
+  if (!device?.other || !device.applianceLabels) return null;
+  const { since, powerW } = device.other;
+  return (
+    <div className="plug-other" role="status">
+      <p className="error">
+        {texts.other(
+          formatLisbonTime(since),
+          formatPower(powerW),
+          device.applianceLabels.join(', '),
+        )}
+      </p>
+      <div className="button-row">
+        <Link className="secondary button-link" to="/definicoes#dispositivos">
+          {texts.otherChanged}
+        </Link>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void dismiss(device.id).finally(() => setBusy(false));
+          }}
+        >
+          {texts.otherDismiss}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The plugs and circuits (src/domain/device-role.ts): each one's last minute
  * and today, priced as an appliance (appliance-cost.ts) against the house's
  * day, or on its own when no Shelly measures the house.
@@ -409,6 +453,7 @@ function PlugsCard({
                 {cost !== null && <InfoTip text={texts.costNote} inline />}
               </span>
               <PlugSwitch device={switches.devices.get(plug.deviceId)} order={switches.order} />
+              <PlugOther device={switches.devices.get(plug.deviceId)} dismiss={switches.dismiss} />
             </li>
           );
         })}

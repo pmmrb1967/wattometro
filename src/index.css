@@ -2179,6 +2179,21 @@ a.action:hover::after {
   color: var(--muted);
 }
 
+/* Another appliance on the plug (src/domain/plug-appliance.ts): its own line. */
+.plug-list li > .plug-other {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+.plug-other p {
+  margin: 0 0 6px;
+}
+
+.plug-other .secondary {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
 /* The relay: its state, then the button, at the end of the line. */
 .plug-switch {
   display: inline-flex;

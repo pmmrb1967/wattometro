@@ -366,3 +366,20 @@ export function renameByPlugs(
   }
   return names;
 }
+
+/**
+ * What the user said is plugged into each plug (Definições › Dispositivos,
+ * src/domain/plug-appliance.ts) over what plugOwners worked out: the meter
+ * `device:0` of each, with its names. A plug for several keeps what was seen.
+ */
+export function withPlugged(
+  owners: ReadonlyMap<string, ReadonlySet<string>>,
+  devices: readonly { id: string; applianceLabels?: readonly string[] | null }[],
+): Map<string, Set<string>> {
+  const result = new Map([...owners].map(([meter, own]) => [meter, new Set(own)]));
+  for (const device of devices) {
+    if (!device.applianceLabels || device.applianceLabels.length === 0) continue;
+    result.set(`${device.id}:0`, new Set(device.applianceLabels.map(labelKey)));
+  }
+  return result;
+}

@@ -24,6 +24,13 @@ const Device = z.object({
   /** Its relay as the script last said; null: the script does not say (no switch then). */
   relayOn: z.boolean().nullable().default(null),
   lastPowerW: z.number().int().nullable().default(null),
+  /** What is plugged into it (src/domain/plug-appliance.ts); null: several, never warned about. */
+  applianceLabels: z.array(z.string()).nullable().default(null),
+  /** A use of another power the server found, until dismissed. */
+  other: z
+    .object({ since: z.number().int(), powerW: z.number().int() })
+    .nullable()
+    .default(null),
   /** The latest order for its relay; doneAt null while on its way. */
   command: z
     .object({
@@ -68,6 +75,8 @@ export interface DeviceChange {
   canShed?: boolean;
   keepOn?: boolean;
   keepOnNote?: string | null;
+  /** Empty or null: several appliances. */
+  applianceLabels?: string[] | null;
 }
 
 /** Renames a device and sets what it measures and how the app may switch it. */
@@ -91,4 +100,11 @@ export async function revokeDevice(id: string): Promise<{ ok: true } | Failure> 
   const response = await send('DELETE', `/v1/devices/${encodeURIComponent(id)}`);
   if (response?.ok) return { ok: true };
   return failure(response, []);
+}
+
+/** Forgets the warning of another appliance on the plug, until its next use. */
+export async function dismissPlugOther(id: string): Promise<{ ok: true } | Failure> {
+  const response = await send('POST', `/v1/devices/${encodeURIComponent(id)}/other/dismiss`);
+  if (response?.ok) return { ok: true };
+  return failure(response, [404]);
 }

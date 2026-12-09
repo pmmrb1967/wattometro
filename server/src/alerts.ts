@@ -20,7 +20,9 @@
  *   backup (the household's last copy, made in the app, older than its
  *   reminder's days, or none; again a week later while it lasts);
  * - with the power alert: a plug the app switched off near the cut, or back
- *   on (shed.ts), once each order.
+ *   on (shed.ts), once each order;
+ * - plugAppliance: another appliance on a plug (plug-appliance.ts, checked
+ *   before for every household), once each.
  *
  * The decisions are pure (decideStale, decidePower, decideDatabase,
  * decideCheapHours, decideEredesImport, decideTariffReview, decideBudget,
@@ -698,9 +700,14 @@ export async function checkAlerts(
   householdId: string,
   now: number,
   config: AlertConfig,
+  /** What checkPlugAppliances found this run, to tell. */
+  plugNews: readonly AlertMessage[] = [],
 ): Promise<void> {
   const subscriptions = await householdSubscriptions(sql, householdId);
   if (subscriptions.length === 0) return;
+  for (const message of plugNews) {
+    await deliver(sql, subscriptions, 'plugAppliance', message, config, now);
+  }
   const states = await alertStates(sql, householdId);
   const wants = (kind: AlertKind) => subscriptions.some((item) => item.alerts[kind]);
   const decisions: [AlertKind, Decision][] = [];

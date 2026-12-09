@@ -6,7 +6,7 @@
  * otherwise; and the user's orders (POST /v1/devices/:id/switch).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { fetchDevices, switchDevice, type Device, type Failure } from './api';
+import { dismissPlugOther, fetchDevices, switchDevice, type Device, type Failure } from './api';
 
 export const POLL_MS = 60_000;
 export const POLL_PENDING_MS = 15_000;
@@ -19,6 +19,8 @@ export function usePlugSwitches(): {
   /** By device id; empty until read. */
   devices: ReadonlyMap<string, Device>;
   order: (id: string, on: boolean) => Promise<{ ok: true } | Failure>;
+  /** Forgets the warning of another appliance on a plug (src/domain/plug-appliance.ts). */
+  dismiss: (id: string) => Promise<{ ok: true } | Failure>;
 } {
   const [devices, setDevices] = useState<ReadonlyMap<string, Device>>(new Map());
   const [version, setVersion] = useState(0);
@@ -48,5 +50,11 @@ export function usePlugSwitches(): {
     return outcome;
   }, []);
 
-  return { devices, order };
+  const dismiss = useCallback(async (id: string) => {
+    const outcome = await dismissPlugOther(id);
+    if (outcome.ok) setVersion((value) => value + 1);
+    return outcome;
+  }, []);
+
+  return { devices, order, dismiss };
 }

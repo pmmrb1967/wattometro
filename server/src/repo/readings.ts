@@ -103,3 +103,23 @@ export async function missingMinutes(
   }
   return ranges;
 }
+
+/**
+ * One channel's minutes from `from` (server/src/plug-appliance.ts): the
+ * peak and average of each, in time order. A plug's last 20 minutes are 20
+ * rows, by the primary key.
+ */
+export async function plugMinutesSince(
+  sql: Sql,
+  deviceId: string,
+  channel: number,
+  from: number,
+): Promise<{ ts: number; peakW: number; avgW: number }[]> {
+  return sql.all(
+    `SELECT ts, power_max_w AS peakW, power_avg_w AS avgW FROM readings_1m
+     WHERE device_id = ? AND channel = ? AND ts >= ? ORDER BY ts`,
+    deviceId,
+    channel,
+    from,
+  );
+}

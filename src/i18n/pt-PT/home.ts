@@ -49,6 +49,10 @@ export const homeTexts = {
       pendingNote:
         'A ordem chega à tomada com o envio seguinte: até cerca de 1 minuto se estiver a gastar, até 5 minutos se estiver parada (sem nada ligado, junta os minutos num só envio).',
       switchFailed: 'Não foi possível enviar a ordem. Tenta outra vez.',
+      other: (time: string, power: string, labels: string) =>
+        `⚠ Desde as ${time} está a gastar ${power}, que não parece ${labels}. Ligaste outro aparelho?`,
+      otherChanged: 'Sim, mudei',
+      otherDismiss: 'Não, ignorar',
     },
     databaseNear: (used: number, limit: number) =>
       `A base de dados está a ${used} MB de ${limit} MB. É preciso libertar espaço em breve.`,

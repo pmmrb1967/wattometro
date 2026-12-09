@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Cloudflare Worker entry point. Configuration in server/wrangler.toml. */
 import { checkAlerts } from './alerts';
+import { checkPlugAppliances } from './plug-appliance';
 import { createApp, DEFAULT_ROWS_READ_LIMIT } from './app';
 import { d1, type Sql } from './db';
 import {
@@ -73,11 +74,11 @@ export default {
       });
       await syncOmie(sql, now);
       const vapid = vapidKeys(env);
-      if (vapid) {
-        const rowsReadLimit = positiveInteger(env.ROWS_READ_LIMIT) ?? DEFAULT_ROWS_READ_LIMIT;
-        for (const householdId of await listHouseholdIds(sql)) {
-          await checkAlerts(sql, householdId, now, { vapid, rowsReadLimit });
-        }
+      const rowsReadLimit = positiveInteger(env.ROWS_READ_LIMIT) ?? DEFAULT_ROWS_READ_LIMIT;
+      for (const householdId of await listHouseholdIds(sql)) {
+        // For "Agora" too, so with or without push.
+        const plugNews = await checkPlugAppliances(sql, householdId, now);
+        if (vapid) await checkAlerts(sql, householdId, now, { vapid, rowsReadLimit }, plugNews);
       }
     } finally {
       await countRowsRead(sql);

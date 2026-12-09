@@ -5,7 +5,7 @@
  *   GET  /v1/push/key          → {publicKey} (VAPID, for the browser's subscription); 503 none
  *   GET  /v1/push/subscription?endpoint → {alerts: {stale, power, database, cheapHours,
  *                              eredesImport, tariffReview, budget, unusualDay, backup,
- *                              tierTrip}, options: {powerPct, tierVa}}; 404 not this user's
+ *                              tierTrip, plugAppliance}, options: {powerPct, tierVa}}; 404 not this user's
  *   PUT  /v1/push/subscription {endpoint, keys: {p256dh, auth}, alerts, options?} → 204 (a push
  *                              service's endpoint only: webpush.ts, isPushEndpoint; tierVa
  *                              one of the tiers, src/data/power-tiers.json)
@@ -39,6 +39,7 @@ const PushAlerts = z.object({
   backup: z.boolean().default(false),
   // Absent from an app cached before migration 0034: off.
   tierTrip: z.boolean().default(false),
+  plugAppliance: z.boolean().default(false),
 });
 
 const AlertOptionsBody = z

@@ -16,6 +16,7 @@ import {
   checkDay,
   plugOwners,
   renameByPlugs,
+  withPlugged,
   tallyByLabel,
   type PlugDay,
   type PlugTally,
@@ -67,6 +68,7 @@ const keyOf = (input: RecentInput) =>
     input.tariffs,
     input.appliances,
     input.plugs,
+    input.devices.map((device) => [device.id, device.applianceLabels]),
   ]);
 
 /** Lets the page draw between days (each takes a moment to analyse). */
@@ -118,7 +120,7 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
       byCycle: traces.length > 0 ? checkDay(analysis.cycles, traces).byCycle : new Map(),
     });
   }
-  const owners = plugOwners(plugDays);
+  const owners = withPlugged(plugOwners(plugDays), input.devices);
   const named = plugDays.map((day) => ({
     ...day,
     names: renameByPlugs(day, owners, input.appliances),

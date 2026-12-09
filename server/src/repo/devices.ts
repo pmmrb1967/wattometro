@@ -16,7 +16,24 @@ export interface Device {
   revokedAt: number | null;
   /** Switching it (migration 0036, docs/shelly.md "Ligar e desligar"). */
   switching: DeviceSwitching;
+  /** What is plugged into it (migration 0037, plug-appliance.ts). */
+  plugged: DevicePlugged;
 }
+
+export interface DevicePlugged {
+  /** The names of the appliances on it; null for a plug used by several (never warned about). */
+  applianceLabels: string[] | null;
+  /** A use of another power the Cron found, until dismissed or the appliance is back. */
+  other: { since: number; powerW: number } | null;
+  /** The last time the user dismissed it. */
+  otherDismissedAt: number | null;
+}
+
+export const NOTHING_PLUGGED: DevicePlugged = {
+  applianceLabels: null,
+  other: null,
+  otherDismissedAt: null,
+};
 
 export interface DeviceSwitching {
   /** The app may switch it off near the meter's cut, and back on (only what it cut). */
@@ -70,6 +87,10 @@ interface DeviceRow {
   keep_on_note: string | null;
   relay_on: number | null;
   last_power_w: number | null;
+  appliance_labels: string | null;
+  other_since: number | null;
+  other_w: number | null;
+  other_dismissed_at: number | null;
 }
 
 interface IngestDeviceRow extends DeviceRow {
@@ -79,7 +100,21 @@ interface IngestDeviceRow extends DeviceRow {
 
 /** Never selects token_hash: it is only compared inside SQL. */
 const COLUMNS = `id, household_id, name, role, model, firmware, script_version, created_at,
-  last_seen_at, revoked_at, can_shed, keep_on, keep_on_note, relay_on, last_power_w`;
+  last_seen_at, revoked_at, can_shed, keep_on, keep_on_note, relay_on, last_power_w,
+  appliance_labels, other_since, other_w, other_dismissed_at`;
+
+/** The stored JSON array of names; anything else reads as none. */
+function labelsOf(json: string | null): string[] | null {
+  if (json === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')
+      ? (parsed as string[])
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const fromRow = (row: DeviceRow): Device => ({
   id: row.id,
@@ -98,6 +133,14 @@ const fromRow = (row: DeviceRow): Device => ({
     keepOnNote: row.keep_on_note,
     relayOn: row.relay_on === null ? null : row.relay_on === 1,
     lastPowerW: row.last_power_w,
+  },
+  plugged: {
+    applianceLabels: labelsOf(row.appliance_labels),
+    other:
+      row.other_since === null || row.other_w === null
+        ? null
+        : { since: row.other_since, powerW: row.other_w },
+    otherDismissedAt: row.other_dismissed_at,
   },
 });
 
@@ -125,6 +168,7 @@ export async function createDevice(sql: Sql, device: NewDevice, now: number): Pr
     lastSeenAt: null,
     revokedAt: null,
     switching: NO_SWITCHING,
+    plugged: NOTHING_PLUGGED,
   };
 }
 
@@ -187,6 +231,8 @@ export interface DeviceChange {
   canShed?: boolean;
   keepOn?: boolean;
   keepOnNote?: string | null;
+  /** What is plugged into it (null: several); changing it forgets the warning. */
+  applianceLabels?: string[] | null;
 }
 
 /**
@@ -216,6 +262,46 @@ export async function updateDevice(
     deviceId,
     householdId,
   );
+  if (change.applianceLabels !== undefined) {
+    await sql.run(
+      `UPDATE devices SET appliance_labels = ?, other_since = NULL, other_w = NULL
+       WHERE id = ? AND household_id = ? AND revoked_at IS NULL`,
+      change.applianceLabels === null ? null : JSON.stringify(change.applianceLabels),
+      deviceId,
+      householdId,
+    );
+  }
+}
+
+/** The Cron's verdict on a plug (server/src/plug-appliance.ts): another appliance, or none. */
+export async function setPlugOther(
+  sql: Sql,
+  deviceId: string,
+  other: { since: number; powerW: number } | null,
+): Promise<void> {
+  await sql.run(
+    'UPDATE devices SET other_since = ?, other_w = ? WHERE id = ?',
+    other?.since ?? null,
+    other?.powerW ?? null,
+    deviceId,
+  );
+}
+
+/** The user saw the warning: forgotten until another use. False for another household's device. */
+export async function dismissPlugOther(
+  sql: Sql,
+  householdId: string,
+  deviceId: string,
+  now: number,
+): Promise<boolean> {
+  const [changed] = await sql.batch([
+    {
+      query: `UPDATE devices SET other_since = NULL, other_w = NULL, other_dismissed_at = ?
+       WHERE id = ? AND household_id = ? AND revoked_at IS NULL`,
+      params: [now, deviceId, householdId],
+    },
+  ]);
+  return (changed ?? 0) > 0;
 }
 
 /** Scoped by household, so one household can never revoke another's device. */

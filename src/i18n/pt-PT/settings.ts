@@ -30,6 +30,9 @@ export const settingsTexts = {
       `Às ${time} a casa chegou a ${peak}, acima de ${limit}, onde o contador começa a contar para cortar. A tomada estava a gastar ${power}. Volto a ligá-la quando houver folga.`,
     shedOnTitle: (name: string) => `Voltei a ligar ${name}`,
     shedOnBody: (time: string) => `Às ${time} já havia folga na potência.`,
+    plugOtherTitle: (name: string) => `Outro aparelho na tomada ${name}?`,
+    plugOtherBody: (time: string, power: string, labels: string) =>
+      `Desde as ${time} está a gastar ${power}, que não parece ${labels}. Se mudaste o aparelho, diz à app qual é.`,
     databaseTitle: 'Base de dados perto do limite diário',
     databaseBody: (percent: number, resetsAt: string) =>
       `Hoje já se leram ${percent} % das linhas que o plano gratuito da Cloudflare permite por dia. Aos 100 %, a app deixa de gravar até às ${resetsAt}.`,
@@ -155,6 +158,7 @@ export const settingsTexts = {
         unusualDay: 'Ontem foi fora do habitual',
         backup: 'É altura de guardar uma cópia da casa',
         tierTrip: 'Com outro escalão, a luz teria ido abaixo',
+        plugAppliance: 'Uma tomada parece ter outro aparelho ligado',
       },
       kindNotes: {
         stale: 'Ao fim de 15 minutos sem medições, e outra vez quando voltar.',
@@ -175,6 +179,8 @@ export const settingsTexts = {
           'Quando a última cópia da casa passa do prazo escolhido em Definições › Dados e Shelly, ou ainda não há nenhuma. De manhã, e de novo uma semana depois enquanto durar.',
         tierTrip:
           'Para decidir a potência a contratar: aplica aos valores ao segundo do Shelly a curva de corte do contador com o escalão que escolheres, e avisa quando, com ele, a luz teria ido abaixo. Chega até 5 minutos depois. No máximo um por hora.',
+        plugAppliance:
+          'Nas tomadas em que disseste que aparelho está ligado (Definições › Dados e Shelly › Dispositivos): quando um uso de pelo menos 3 minutos tem uma potência que não é a desse aparelho. Uma vez por mudança.',
       },
       powerLevel: 'Avisar a partir de',
       powerLevels: {
@@ -362,6 +368,12 @@ export const settingsTexts = {
       },
       roleHint:
         'Só a casa inteira conta para o consumo da casa, a potência contratada, a qualidade da tensão e os avisos. Os circuitos e as tomadas aparecem à parte.',
+      plugged: 'Aparelho ligado nesta tomada',
+      pluggedNone:
+        'Ainda não há aparelhos com nome. Dá nome aos aparelhos em Consumo › Aparelhos e volta aqui.',
+      pluggedHint:
+        'Marca o aparelho (ou os níveis do mesmo aparelho, como 1 e 2 resistências) que está sempre nesta tomada: a app avisa em Agora, e por notificação se a ativares em Avisos, quando ela passar a medir outra potência, sinal de que ligaste outro aparelho. Sem nada marcado, a tomada serve vários aparelhos (como a da cozinha) e não há avisos.',
+      pluggedShort: (labels: string) => `tem: ${labels}`,
       switching: 'Ligar e desligar pela app',
       keepOn: 'Tem ligado um aparelho que não deve ser interrompido',
       keepOnNote: 'Qual (opcional)',

@@ -58,6 +58,7 @@ const PushAlerts = z.object({
   backup: z.boolean().default(false),
   // Absent from a server older than migration 0034.
   tierTrip: z.boolean().default(false),
+  plugAppliance: z.boolean().default(false),
 });
 
 export type PushAlerts = z.infer<typeof PushAlerts>;

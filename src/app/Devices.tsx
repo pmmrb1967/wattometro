@@ -13,6 +13,7 @@ import {
   type Device,
   type DeviceChange,
 } from './api';
+import { useAppliances } from './appliances-store';
 import { SOURCE_URL } from './build-info';
 import { failureText, useSession } from './session';
 import { StatusLine, type Status } from './StatusLine';
@@ -64,7 +65,47 @@ function readDevice(form: HTMLFormElement): DeviceChange {
     change.keepOnNote = keepOn ? String(data.get('keepOnNote') ?? '').trim() || null : null;
     change.canShed = !keepOn && data.get('canShed') === 'on';
   }
+  if (data.has('plugged')) {
+    const labels = data.getAll('applianceLabel').map(String);
+    change.applianceLabels = labels.length > 0 ? labels : null;
+  }
   return change;
+}
+
+/**
+ * What is plugged into a plug (src/domain/plug-appliance.ts): none ticked is
+ * a plug for several appliances (the kitchen's), never warned about.
+ */
+function PluggedFields({ device, labels }: { device: Device; labels: readonly string[] }) {
+  const chosen = device.applianceLabels ?? [];
+  const key = (label: string) => label.trim().toLocaleLowerCase('pt');
+  // The names known, and those chosen that no appliance has any more.
+  const names = [
+    ...labels,
+    ...chosen.filter((label) => !labels.some((item) => key(item) === key(label))),
+  ];
+  return (
+    <fieldset className="device-plugged">
+      <legend>{texts.plugged}</legend>
+      <input type="hidden" name="plugged" value="1" />
+      {names.length === 0 ? (
+        <p className="hint">{texts.pluggedNone}</p>
+      ) : (
+        names.map((label) => (
+          <label key={label} className="checkbox">
+            <input
+              type="checkbox"
+              name="applianceLabel"
+              value={label}
+              defaultChecked={chosen.some((item) => key(item) === key(label))}
+            />
+            <span>{label}</span>
+          </label>
+        ))
+      )}
+      <p className="hint">{texts.pluggedHint}</p>
+    </fieldset>
+  );
 }
 
 /**
@@ -108,10 +149,13 @@ function SwitchingFields({ device }: { device: Device }) {
 
 function DeviceItem({
   device,
+  labels,
   onRemove,
   onRename,
 }: {
   device: Device;
+  /** The named appliances' names, for what is plugged into a plug. */
+  labels: readonly string[];
   onRemove: () => void;
   /** Resolves to an error text, or null once saved. */
   onRename: (change: DeviceChange) => Promise<string | null>;
@@ -142,6 +186,7 @@ function DeviceItem({
           </label>
           <RoleSelect value={device.role} />
           <p className="hint">{texts.roleHint}</p>
+          {device.role !== 'house' && <PluggedFields device={device} labels={labels} />}
           {device.role !== 'house' && <SwitchingFields device={device} />}
           <StatusLine status={status} />
           <div className="actions">
@@ -168,6 +213,12 @@ function DeviceItem({
             {device.keepOn ? texts.keepOnShort(device.keepOnNote) : texts.shedShort}
           </span>
         )}
+        {device.role !== 'house' && device.applianceLabels && (
+          <span className="hint">
+            {' · '}
+            {texts.pluggedShort(device.applianceLabels.join(', '))}
+          </span>
+        )}
         <p className="hint">
           {device.lastSeenAt === null
             ? texts.neverSeen
@@ -190,7 +241,20 @@ function DeviceItem({
 }
 
 export function DevicesSection() {
-  const { signOut } = useSession();
+  const { signOut, me } = useSession();
+  const known = useAppliances(me.householdId);
+  // One entry per name: an appliance can have several descriptors (programmes).
+  const labels =
+    known.kind === 'ready'
+      ? [
+          ...new Map(
+            known.appliances.map((item) => [
+              item.label.trim().toLocaleLowerCase('pt'),
+              item.label.trim(),
+            ]),
+          ).values(),
+        ].sort((a, b) => a.localeCompare(b, 'pt'))
+      : [];
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
@@ -245,7 +309,7 @@ export function DevicesSection() {
   }
 
   return (
-    <section className="card">
+    <section className="card" id="dispositivos">
       <h2>{texts.title}</h2>
       <p className="hint">{texts.intro}</p>
       <p>
@@ -260,6 +324,7 @@ export function DevicesSection() {
         <ul className="devices">
           {devices.map((device) => (
             <DeviceItem
+              labels={labels}
               key={device.id}
               device={device}
               onRemove={() => void remove(device)}

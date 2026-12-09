@@ -44,7 +44,16 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
   const devices = energy.devices;
   const plugs = plugMeters(energy.meters, devices);
   const plugKey = plugs.join(',');
-  const key = JSON.stringify([meter, today, energy.shellyFrom, tariffs, appliances, plugKey]);
+  const plugged = devices.map((device) => [device.id, device.applianceLabels]);
+  const key = JSON.stringify([
+    meter,
+    today,
+    energy.shellyFrom,
+    tariffs,
+    appliances,
+    plugKey,
+    plugged,
+  ]);
 
   useEffect(() => {
     if (!meter || !appliances || appliances.length === 0 || waiting) return;

@@ -5,8 +5,12 @@
  *   GET  /v1/devices           → {devices: DeviceView[]} (not revoked)
  *   POST /v1/devices           {name, role?} → 201 {device: DeviceView, token} (the token is never
  *                              shown again; role 'house' by default: src/domain/device-role.ts)
- *   PUT    /v1/devices/:id     {name, role?, canShed?, keepOn?, keepOnNote?} → 204, renamed, and
- *                              what else is given changed (the token stays; keepOn clears canShed)
+ *   PUT    /v1/devices/:id     {name, role?, canShed?, keepOn?, keepOnNote?, applianceLabels?} → 204,
+ *                              renamed, and what else is given changed (the token stays; keepOn
+ *                              clears canShed; applianceLabels, null for several, forgets `other`)
+ *   POST   /v1/devices/:id/other/dismiss → 204: the warning of another appliance on the plug
+ *                              (plug-appliance.ts) forgotten until another use; 404 not this
+ *                              household's
  *   POST   /v1/devices/:id/switch {on} → 202: an order for a plug's or circuit's relay, sent
  *                              in the answer to its next POST /v1/ingest (repo/switches.ts); 404
  *                              for the house's Shelly or another household's device
@@ -27,12 +31,14 @@ import { hashDeviceToken, newDeviceToken } from '../auth';
 import { DEFAULT_REQUESTS_PER_MINUTE, ingest, MAX_INGEST_BYTES } from '../ingest';
 import {
   createDevice,
+  dismissPlugOther,
   findActiveDeviceByTokenHash,
   listDevices,
   revokeDevice,
   updateDevice,
   type Device,
 } from '../repo/devices';
+import { MAX_APPLIANCES } from '../repo/appliances';
 import { missingMinutes } from '../repo/readings';
 import { listCommands, orderSwitch, type SwitchCommand } from '../repo/switches';
 import { shedAfterIngest } from '../shed';
@@ -41,6 +47,9 @@ import { epoch, type AppEnv, type RouteContext } from './context';
 export const MAX_DEVICE_NAME = 60;
 
 export const MAX_KEEP_ON_NOTE = 80;
+
+/** As an appliance's name may be (routes/nilm.ts). */
+const MAX_APPLIANCE_LABEL = 60;
 
 const DeviceBody = z.object({
   name: z.string().trim().min(1).max(MAX_DEVICE_NAME),
@@ -52,6 +61,13 @@ const DeviceBody = z.object({
     .trim()
     .max(MAX_KEEP_ON_NOTE)
     .transform((note) => (note === '' ? null : note))
+    .nullable()
+    .optional(),
+  /** What is plugged into it: appliance names (src/domain/plug-appliance.ts); null for several. */
+  applianceLabels: z
+    .array(z.string().trim().min(1).max(MAX_APPLIANCE_LABEL))
+    .max(MAX_APPLIANCES)
+    .transform((labels) => (labels.length === 0 ? null : [...new Set(labels)]))
     .nullable()
     .optional(),
 });
@@ -90,6 +106,8 @@ const deviceView = (device: Device, command?: SwitchCommand) => ({
   createdAt: device.createdAt,
   lastSeenAt: device.lastSeenAt,
   ...device.switching,
+  applianceLabels: device.plugged.applianceLabels,
+  other: device.plugged.other,
   command: commandView(command),
 });
 
@@ -150,6 +168,16 @@ export function devicesRoutes(
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
     await updateDevice(config.sql, c.get('user').householdId, c.req.param('id'), parsed.data);
     return c.body(null, 204);
+  });
+
+  app.post('/v1/devices/:id/other/dismiss', requireUser, async (c) => {
+    const done = await dismissPlugOther(
+      config.sql,
+      c.get('user').householdId,
+      c.req.param('id'),
+      now(),
+    );
+    return done ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
   });
 
   app.delete('/v1/devices/:id', requireUser, async (c) => {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** push_subscriptions and alert_state (migrations 0015, 0019, 0020, 0023, 0032, 0034). */
+/** push_subscriptions and alert_state (migrations 0015, 0019, 0020, 0023, 0032, 0034, 0037). */
 import { decodeSeconds, READINGS_1S_BYTES } from '../../../src/lib/readings-1s';
 import type { PeakMinute } from '../../../src/domain/contracted-power';
 import type { Sql } from '../db';
@@ -14,7 +14,9 @@ export type AlertKind =
   | 'budget'
   | 'unusualDay'
   | 'backup'
-  | 'tierTrip';
+  | 'tierTrip'
+  /** Another appliance on a plug (plug-appliance.ts): its state lives on the device, not alert_state. */
+  | 'plugAppliance';
 export const ALERT_KINDS: readonly AlertKind[] = [
   'stale',
   'power',
@@ -26,6 +28,7 @@ export const ALERT_KINDS: readonly AlertKind[] = [
   'unusualDay',
   'backup',
   'tierTrip',
+  'plugAppliance',
 ];
 
 export type AlertChoice = Record<AlertKind, boolean>;
@@ -62,6 +65,7 @@ interface SubscriptionRow {
   alert_unusual_day: number;
   alert_backup: number;
   alert_tier_trip: number;
+  alert_plug_appliance: number;
   alert_power_pct: number;
   alert_tier_va: number | null;
 }
@@ -81,6 +85,7 @@ const fromRow = (row: SubscriptionRow): Subscription => ({
     unusualDay: row.alert_unusual_day === 1,
     backup: row.alert_backup === 1,
     tierTrip: row.alert_tier_trip === 1,
+    plugAppliance: row.alert_plug_appliance === 1,
   },
   options: {
     powerPct: row.alert_power_pct === 100 ? 100 : 120,
@@ -91,7 +96,7 @@ const fromRow = (row: SubscriptionRow): Subscription => ({
 const COLUMNS =
   'endpoint, p256dh, auth, alert_stale, alert_power, alert_database, alert_cheap_hours, ' +
   'alert_eredes_import, alert_tariff_review, alert_budget, alert_unusual_day, alert_backup, ' +
-  'alert_tier_trip, alert_power_pct, alert_tier_va';
+  'alert_tier_trip, alert_plug_appliance, alert_power_pct, alert_tier_va';
 
 /** Saves this browser's subscription for the user; the same endpoint again replaces it. */
 export async function saveSubscription(
@@ -105,8 +110,8 @@ export async function saveSubscription(
     `INSERT INTO push_subscriptions (endpoint, household_id, user_id, p256dh, auth,
        alert_stale, alert_power, alert_database, alert_cheap_hours, alert_eredes_import,
        alert_tariff_review, alert_budget, alert_unusual_day, alert_backup, alert_tier_trip,
-       alert_power_pct, alert_tier_va, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       alert_plug_appliance, alert_power_pct, alert_tier_va, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (endpoint) DO UPDATE SET household_id = excluded.household_id,
        user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
        alert_stale = excluded.alert_stale, alert_power = excluded.alert_power,
@@ -114,7 +119,9 @@ export async function saveSubscription(
        alert_eredes_import = excluded.alert_eredes_import,
        alert_tariff_review = excluded.alert_tariff_review, alert_budget = excluded.alert_budget,
        alert_unusual_day = excluded.alert_unusual_day, alert_backup = excluded.alert_backup,
-       alert_tier_trip = excluded.alert_tier_trip, alert_power_pct = excluded.alert_power_pct,
+       alert_tier_trip = excluded.alert_tier_trip,
+       alert_plug_appliance = excluded.alert_plug_appliance,
+       alert_power_pct = excluded.alert_power_pct,
        alert_tier_va = excluded.alert_tier_va`,
     subscription.endpoint,
     user.householdId,
@@ -131,6 +138,7 @@ export async function saveSubscription(
     alerts.unusualDay ? 1 : 0,
     alerts.backup ? 1 : 0,
     alerts.tierTrip ? 1 : 0,
+    alerts.plugAppliance ? 1 : 0,
     options.powerPct,
     options.tierVa,
     now,
@@ -218,6 +226,7 @@ export async function alertStates(
     unusualDay: QUIET_STATE,
     backup: QUIET_STATE,
     tierTrip: QUIET_STATE,
+    plugAppliance: QUIET_STATE,
   };
   for (const row of rows) {
     states[row.kind] = {

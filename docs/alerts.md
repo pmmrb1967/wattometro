@@ -17,6 +17,7 @@ Os avisos chegam ao telemóvel ou ao computador mesmo com a app fechada. O Cron 
 | Orçamento do mês | A partir do dia 7, a energia do mês ao ritmo até agora passa a que o orçamento compra. Desligado por omissão | Uma vez por mês |
 | Ontem, fora do habitual | Ontem a casa gastou muito mais (ou muito menos) do que é costume nesse tipo de dia: o mesmo teste da app (`judgeDay`, `src/ml/anomalies.ts`) sobre os totais diários. Só nas casas que disseram que a temperatura não conta (aquecimento não elétrico e sem ar condicionado). Desligado por omissão | Uma vez por dia anómalo |
 | É altura de guardar uma cópia da casa | A última cópia da casa feita na app passou do prazo escolhido em Definições › Dados e Shelly (7 dias por omissão, 15, 1 mês ou nunca), ou ainda não há nenhuma (`docs/backup.md`; migração 0033, que reaproveita o aviso `backup` da 0032). Desligado por omissão | De manhã; de novo uma semana depois enquanto durar |
+| Outro aparelho numa tomada | Numa tomada em que o utilizador disse que aparelho está ligado (Definições › Dados e Shelly › Dispositivos), um uso de pelo menos 3 minutos com uma potência que não é a desse aparelho (`docs/shelly.md`, «Aparelho da tomada»). O Cron verifica todas as casas, com ou sem avisos, porque Agora mostra o mesmo aviso. Desligado por omissão | Uma vez por mudança; não volta depois de dispensado, nem enquanto durar |
 
 ### O que estava ligado no pico
 
