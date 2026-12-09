@@ -43,7 +43,7 @@ import {
 import type { Fridge } from '../nilm/fridge';
 import { decodeSecondsRecords } from '../nilm/series';
 import { buildGroup, splitByAppliance, type CycleGroup } from '../nilm/summary';
-import type { Appliance } from '../nilm/appliances';
+import { classify, type Appliance } from '../nilm/appliances';
 import { groupLoadKind } from '../nilm/load-kind';
 import { addAppliance, forgetAppliance, narrowAppliance, useAppliances } from './appliances-store';
 import { nameKey } from '../domain/equipment';
@@ -57,6 +57,8 @@ import {
   checkDay,
   type CycleCheck,
   mostlyOnPlug,
+  plugOwners,
+  renameByPlugs,
   tallyCycles,
   type DayCheck,
   type PlugTally,
@@ -479,10 +481,17 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
   const equipment = useEquipment(me.householdId);
   const register = equipment.kind === 'ready' ? equipment.items : [];
   const tariff = loaded && energy.tariffs ? tariffOn(energy.tariffs, loaded.day) : null;
-  const named = useMemo(
-    () => (result && appliances ? nameDay(result, appliances, tariff) : null),
-    [result, appliances, tariff],
-  );
+  const named = useMemo(() => {
+    if (!result || !appliances) return null;
+    if (!check) return nameDay(result, appliances, tariff);
+    // The plugs as the truth: what they saw takes the name of what is on them.
+    const day = {
+      cycles: result.cycles,
+      names: classify(result.cycles, appliances),
+      byCycle: check.byCycle,
+    };
+    return nameDay(result, appliances, tariff, renameByPlugs(day, plugOwners([day]), appliances));
+  }, [result, appliances, tariff, check]);
 
   // Each named appliance's cycles, as the plugs saw them.
   const namedTallies = useMemo(() => {

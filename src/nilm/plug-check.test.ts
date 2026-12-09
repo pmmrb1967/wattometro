@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
+import type { Appliance } from './appliances';
 import type { Cycle } from './cycles';
 import {
   checkCycle,
@@ -10,6 +11,8 @@ import {
   risesBy,
   tallyByLabel,
   mostlyOnPlug,
+  plugOwners,
+  renameByPlugs,
   tallyCycles,
   type CycleCheck,
   type PlugTrace,
@@ -268,5 +271,98 @@ describe('tallyByLabel', () => {
     // Monday's heater cycle no plug could judge: 1 of 1.
     expect(tallies.get('aquecedor')).toMatchObject({ confirmed: 1, judged: 1, plugW: 1500 });
     expect(tallies.get('torradeira')).toMatchObject({ name: 'Cozinha', confirmed: 1, appW: 1200 });
+  });
+});
+
+describe('the plugs as the truth for the names', () => {
+  const heater: Appliance = {
+    id: 'h',
+    label: 'Aquecedor 2R',
+    powerW: 1440,
+    statesW: [1440],
+    pulsing: false,
+    minDurationS: 600,
+    maxDurationS: 1400,
+    heats: null,
+  };
+  const kettle: Appliance = {
+    ...heater,
+    id: 'k',
+    label: 'Chaleira',
+    powerW: 1400,
+    statesW: [1400],
+    minDurationS: 56,
+    maxDurationS: 226,
+  };
+  const fan: Appliance = { ...heater, id: 'f', label: 'Ventoinha', powerW: 60, statesW: [60] };
+  const plug = 'q:0';
+  const seen = (): CycleCheck => ({
+    kind: 'confirmed',
+    meter: plug,
+    name: 'QuartoPB - Aquecedor',
+    plugW: 1425,
+    judgedBy: [plug],
+  });
+  const quiet: CycleCheck = { kind: 'elsewhere', judgedBy: [plug] };
+
+  // Four heater cycles the plug saw; four kettle cycles, two of them the heater's (2 of 4).
+  const cycles = [
+    cycle(0, 900, 1440),
+    cycle(2000, 900, 1445),
+    cycle(4000, 900, 1435),
+    cycle(6000, 900, 1440),
+    cycle(8000, 200, 1420),
+    cycle(9000, 180, 1430),
+    cycle(10_000, 120, 1395),
+    cycle(11_000, 90, 1400),
+  ];
+  const names = new Map<number, Appliance>(
+    cycles.map((item, index) => [item.start, index < 4 ? heater : kettle]),
+  );
+  const byCycle = new Map<number, CycleCheck>(
+    cycles.map((item, index) => [item.start, index < 6 ? seen() : quiet]),
+  );
+  const day = { cycles, names, byCycle };
+
+  it('gives a plug the appliances it saw most of the times, not the one it saw some of', () => {
+    expect(plugOwners([day])).toEqual(new Map([[plug, new Set(['aquecedor 2r'])]]));
+  });
+
+  it('renames the cycles the plug saw after its own appliance, even shorter than any seen', () => {
+    const renamed = renameByPlugs(day, plugOwners([day]), [heater, kettle, fan]);
+    expect(cycles.map((item) => renamed.get(item.start)?.label)).toEqual([
+      'Aquecedor 2R',
+      'Aquecedor 2R',
+      'Aquecedor 2R',
+      'Aquecedor 2R',
+      'Aquecedor 2R',
+      'Aquecedor 2R',
+      // The plug was quiet: the kettle's indeed.
+      'Chaleira',
+      'Chaleira',
+    ]);
+  });
+
+  it("keeps a name when the cycle fits none of the plug's appliances", () => {
+    const odd = cycle(12_000, 100, 700);
+    const oddDay = {
+      cycles: [...cycles, odd],
+      names: new Map(names).set(odd.start, fan),
+      byCycle: new Map(byCycle).set(odd.start, seen()),
+    };
+    const renamed = renameByPlugs(oddDay, plugOwners([day]), [heater, kettle, fan]);
+    expect(renamed.get(odd.start)?.label).toBe('Ventoinha');
+  });
+
+  it('names a cycle the app left unnamed when the plug saw it', () => {
+    const unnamed = cycle(14_000, 300, 1450);
+    const more = {
+      cycles: [...cycles, unnamed],
+      names,
+      byCycle: new Map(byCycle).set(unnamed.start, seen()),
+    };
+    expect(renameByPlugs(more, plugOwners([day]), [heater, kettle]).get(unnamed.start)?.label).toBe(
+      'Aquecedor 2R',
+    );
   });
 });

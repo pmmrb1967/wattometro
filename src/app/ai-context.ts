@@ -20,6 +20,7 @@ import {
   fetchPower,
   fetchQuality,
 } from './api';
+import { plugMeters } from './plug-traces';
 import { loadRecentAppliances } from './recent-appliances';
 import type { HouseholdEnergy } from './household-energy';
 import { shellyName } from './meters';
@@ -107,6 +108,8 @@ async function loadAppliances(
     shellyFrom: energy.shellyFrom,
     tariffs: energy.tariffs,
     appliances: named.appliances,
+    plugs: plugMeters(energy.meters, energy.devices),
+    devices: energy.devices,
   });
 }
 

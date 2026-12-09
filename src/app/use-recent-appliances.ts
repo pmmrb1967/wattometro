@@ -5,12 +5,20 @@ import type { DayAnalysis } from '../nilm/day';
 import type { RecentAppliances as Recent } from '../nilm/recent';
 import { useAppliances } from './appliances-store';
 import type { HouseholdEnergy } from './household-energy';
+import type { PlugTally } from '../nilm/plug-check';
+import { plugMeters } from './plug-traces';
 import { loadRecentDays } from './recent-appliances';
 import { useSession } from './session';
 
 const NO_ANALYSES: DayAnalysis[] = [];
+const NO_TALLIES: ReadonlyMap<string, PlugTally> = new Map();
 
-type Loaded = { key: string; recent: Recent | null; analyses: DayAnalysis[] };
+type Loaded = {
+  key: string;
+  recent: Recent | null;
+  analyses: DayAnalysis[];
+  tallies: ReadonlyMap<string, PlugTally>;
+};
 
 /**
  * The last days' named appliances (also for "Tarifários"): `active` false
@@ -22,6 +30,8 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
   recent: Recent | null | undefined;
   /** The counted days' analyses, once `recent` is there. */
   analyses: DayAnalysis[];
+  /** What the plugs said of each appliance, by labelKey (src/nilm/plug-check.ts). */
+  tallies: ReadonlyMap<string, PlugTally>;
 } {
   const { me } = useSession();
   const meter = energy.houseShelly;
@@ -31,7 +41,10 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
   const tariffs = energy.tariffs;
   const waiting = tariffs === null && !energy.tariffsFailed;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const key = JSON.stringify([meter, today, energy.shellyFrom, tariffs, appliances]);
+  const devices = energy.devices;
+  const plugs = plugMeters(energy.meters, devices);
+  const plugKey = plugs.join(',');
+  const key = JSON.stringify([meter, today, energy.shellyFrom, tariffs, appliances, plugKey]);
 
   useEffect(() => {
     if (!meter || !appliances || appliances.length === 0 || waiting) return;
@@ -43,14 +56,32 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
       shellyFrom: energy.shellyFrom,
       tariffs,
       appliances,
+      plugs: plugKey === '' ? [] : plugKey.split(','),
+      devices,
     }).then((loaded) => {
       if (current)
-        setLoaded({ key, recent: loaded?.recent ?? null, analyses: loaded?.analyses ?? [] });
+        setLoaded({
+          key,
+          recent: loaded?.recent ?? null,
+          analyses: loaded?.analyses ?? [],
+          tallies: loaded?.tallies ?? NO_TALLIES,
+        });
     });
     return () => {
       current = false;
     };
-  }, [key, me.householdId, meter, today, energy.shellyFrom, tariffs, appliances, waiting]);
+  }, [
+    key,
+    me.householdId,
+    meter,
+    today,
+    energy.shellyFrom,
+    tariffs,
+    appliances,
+    waiting,
+    plugKey,
+    devices,
+  ]);
 
   const active = Boolean(meter && appliances && appliances.length > 0);
   const ready = active && loaded?.key === key;
@@ -58,5 +89,6 @@ export function useRecentAppliances(energy: HouseholdEnergy): {
     active,
     recent: ready ? loaded.recent : undefined,
     analyses: ready ? loaded.analyses : NO_ANALYSES,
+    tallies: ready ? loaded.tallies : NO_TALLIES,
   };
 }

@@ -10,8 +10,16 @@
 import { addDays } from '../domain/consumption';
 import { tariffOn, type Tariff } from '../domain/tariff';
 import { lisbonDayLength, type LocalDate } from '../lib/time';
-import type { Appliance } from '../nilm/appliances';
+import { classify, type Appliance } from '../nilm/appliances';
 import { analyseDay, nameDay, type DayAnalysis } from '../nilm/day';
+import {
+  checkDay,
+  plugOwners,
+  renameByPlugs,
+  tallyByLabel,
+  type PlugDay,
+  type PlugTally,
+} from '../nilm/plug-check';
 import {
   RECENT_DAYS,
   recentAppliances,
@@ -19,7 +27,9 @@ import {
   type RecentDay,
 } from '../nilm/recent';
 import { decodeSecondsRecords } from '../nilm/series';
+import type { Device } from './api';
 import { keepAnalyses, storedAnalyses } from './nilm-days';
+import { loadPlugTraces } from './plug-traces';
 import { loadDaySeconds } from './seconds-cache';
 
 export interface RecentInput {
@@ -30,12 +40,20 @@ export interface RecentInput {
   shellyFrom: LocalDate | null;
   tariffs: readonly Tariff[] | null;
   appliances: readonly Appliance[];
+  /**
+   * The plugs' and circuits' meters (plugMeters, plug-traces.ts) and the
+   * devices: their uses name the cycles they saw (renameByPlugs). Empty: none.
+   */
+  plugs: readonly string[];
+  devices: readonly Device[];
 }
 
-/** The summary, and each counted day's analysis (for the plugs' check: plug-tallies.ts). */
+/** The summary, each counted day's analysis, and what the plugs said of each appliance. */
 export interface RecentDays {
   recent: RecentAppliances;
   analyses: DayAnalysis[];
+  /** By labelKey (tallyByLabel); empty without plugs. */
+  tallies: Map<string, PlugTally>;
 }
 
 let latest: { key: string; result: Promise<RecentDays | null> } | null = null;
@@ -48,6 +66,7 @@ const keyOf = (input: RecentInput) =>
     input.shellyFrom,
     input.tariffs,
     input.appliances,
+    input.plugs,
   ]);
 
 /** Lets the page draw between days (each takes a moment to analyse). */
@@ -60,7 +79,9 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
     if (input.shellyFrom && day < input.shellyFrom) break;
     wanted.push(day);
   }
-  if (wanted.length === 0) return { recent: recentAppliances([]), analyses: [] };
+  if (wanted.length === 0) {
+    return { recent: recentAppliances([]), analyses: [], tallies: new Map() };
+  }
   // The days already worked out (on any device) are not read again from their seconds.
   const stored = await storedAnalyses(
     input.meter,
@@ -69,7 +90,6 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
   );
   const worked: DayAnalysis[] = [];
   const analyses: DayAnalysis[] = [];
-  const days: RecentDay[] = [];
   for (const day of wanted) {
     let analysis = stored.get(day);
     if (!analysis) {
@@ -80,20 +100,48 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
       await breathe();
     }
     analyses.push(analysis);
-    const tariff = input.tariffs ? tariffOn(input.tariffs, day) : null;
-    days.push({
-      day,
-      minutes: analysis.minutes,
-      dayMinutes: lisbonDayLength(day) / 60,
-      totals: nameDay(analysis, input.appliances, tariff).totals,
-      periodsMap: tariff?.periodsMap ?? null,
-    });
   }
   // Best effort: a failed save only means working the day out again next time.
   if (worked.length > 0) void keepAnalyses(input.meter, worked);
+
+  // What the plugs saw over all the days decides what is on each (plugOwners);
+  // then each day's cycles they saw take that name.
+  const plugDays: PlugDay[] = [];
+  for (const analysis of analyses) {
+    const traces =
+      input.plugs.length > 0
+        ? await loadPlugTraces(input.householdId, input.plugs, input.devices, analysis.day)
+        : [];
+    plugDays.push({
+      cycles: analysis.cycles,
+      names: classify(analysis.cycles, input.appliances),
+      byCycle: traces.length > 0 ? checkDay(analysis.cycles, traces).byCycle : new Map(),
+    });
+  }
+  const owners = plugOwners(plugDays);
+  const named = plugDays.map((day) => ({
+    ...day,
+    names: renameByPlugs(day, owners, input.appliances),
+  }));
+
+  const days: RecentDay[] = analyses.map((analysis, index) => {
+    const tariff = input.tariffs ? tariffOn(input.tariffs, analysis.day) : null;
+    return {
+      day: analysis.day,
+      minutes: analysis.minutes,
+      dayMinutes: lisbonDayLength(analysis.day) / 60,
+      totals: nameDay(analysis, input.appliances, tariff, named[index]?.names).totals,
+      periodsMap: tariff?.periodsMap ?? null,
+    };
+  });
   const recent = recentAppliances(days);
-  // The days the summary counted, for the plugs to check the same uses.
-  return { recent, analyses: analyses.filter((analysis) => recent.days.includes(analysis.day)) };
+  // The days the summary counted, with the names it used.
+  const counted = (day: LocalDate) => recent.days.includes(day);
+  return {
+    recent,
+    analyses: analyses.filter((analysis) => counted(analysis.day)),
+    tallies: tallyByLabel(named.filter((_, index) => counted(analyses[index]!.day))),
+  };
 }
 
 /** Null when a day could not be read. */

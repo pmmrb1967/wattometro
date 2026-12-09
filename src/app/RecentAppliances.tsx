@@ -11,11 +11,8 @@ import { formatCents } from '../lib/money';
 import { formatLocalDate } from '../lib/time';
 import { formatKwh, formatPower } from '../lib/units';
 import { labelKey, mostlyOnPlug, type PlugTally } from '../nilm/plug-check';
-import { useAppliances } from './appliances-store';
 import type { HouseholdEnergy } from './household-energy';
 import { useRecentAppliances } from './use-recent-appliances';
-import { usePlugTallies } from './use-plug-tallies';
-import { useSession } from './session';
 
 const texts = t.recentAppliances;
 
@@ -39,15 +36,7 @@ function PlugNote({
 }
 
 export function RecentAppliances({ energy }: { energy: HouseholdEnergy }) {
-  const { me } = useSession();
-  const { active, recent, analyses } = useRecentAppliances(energy);
-  const known = useAppliances(me.householdId);
-  const tallies = usePlugTallies(
-    me.householdId,
-    energy,
-    analyses,
-    known.kind === 'ready' ? known.appliances : null,
-  );
+  const { active, recent, tallies } = useRecentAppliances(energy);
   if (!active) return null;
   /** "pela tomada Cozinha" or "pelo circuito …", by the device's role. */
   const plugBy = (meter: string, name: string) =>

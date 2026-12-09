@@ -97,13 +97,18 @@ export function fridgeCostCents(
   return groupCostCents({ energyWh: fridge.energyWh, cycles }, analysis, tariff);
 }
 
-/** The day's named appliances, with the tariff in force that day (or null). */
+/**
+ * The day's named appliances, with the tariff in force that day (or null).
+ * `names`: each cycle's appliance when already worked out (with the plugs as
+ * the truth: renameByPlugs, plug-check.ts); otherwise classified here.
+ */
 export function nameDay(
   analysis: DayAnalysis,
   appliances: readonly Appliance[],
   tariff: TariffInput | null,
+  names?: Map<number, Appliance>,
 ): DayNames {
-  const byCycle = classify(analysis.cycles, appliances);
+  const byCycle = names ?? classify(analysis.cycles, appliances);
   const { totals, explainedPct } = applianceTotals(analysis.cycles, byCycle, analysis.energyWh);
   return {
     byCycle,

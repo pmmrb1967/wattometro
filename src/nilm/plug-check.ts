@@ -17,6 +17,7 @@
  * through different hardware.
  */
 import type { EpochSeconds } from '../lib/time';
+import { classify, type Appliance } from './appliances';
 import { matchToleranceW, type Cycle } from './cycles';
 import { MIN_STEP_W } from './events';
 import { MISSING } from './series';
@@ -294,4 +295,74 @@ export function tallyByLabel(
     if (tally) tallies.set(key, tally);
   }
   return tallies;
+}
+
+/** One day's cycles, the appliance the app gave each, and what the plugs said of them. */
+export interface PlugDay {
+  cycles: readonly Cycle[];
+  names: ReadonlyMap<EpochSeconds, Appliance>;
+  byCycle: ReadonlyMap<EpochSeconds, CycleCheck>;
+}
+
+/**
+ * Each plug's own appliances, by labelKey: the names whose cycles that plug
+ * saw most of the times it could judge (mostlyOnPlug). The heater's plug owns
+ * "Aquecedor 2R" (8 of 9), not "Chaleira" (3 of 6: the heater under the
+ * kettle's name). A plug moved between appliances (the kitchen's) owns each
+ * of them, as long as it saw most of its uses.
+ */
+export function plugOwners(days: readonly PlugDay[]): Map<string, Set<string>> {
+  const counts = new Map<string, { confirmed: number; judged: number }>();
+  for (const day of days) {
+    for (const cycle of day.cycles) {
+      const named = day.names.get(cycle.start);
+      const check = day.byCycle.get(cycle.start);
+      if (!named || !check) continue;
+      for (const meter of check.judgedBy) {
+        const at = `${meter}\n${labelKey(named.label)}`;
+        const count = counts.get(at) ?? { confirmed: 0, judged: 0 };
+        count.judged++;
+        if (check.kind === 'confirmed' && check.meter === meter) count.confirmed++;
+        counts.set(at, count);
+      }
+    }
+  }
+  const owners = new Map<string, Set<string>>();
+  for (const [at, count] of counts) {
+    if (count.confirmed === 0 || !mostlyOnPlug(count)) continue;
+    const [meter, key] = at.split('\n') as [string, string];
+    owners.set(meter, (owners.get(meter) ?? new Set()).add(key));
+  }
+  return owners;
+}
+
+/**
+ * The names with the plugs as the truth: a cycle a plug saw start, named
+ * after none of that plug's own appliances (or not named), becomes the one of
+ * them it fits by power and shape, whatever its duration (the plug saw it,
+ * and a heater's thermostat cycle can be shorter than any seen before). One
+ * that fits none keeps its name. The kettle's 1440 W cycles that the heater's
+ * plug saw become "Aquecedor 2R".
+ */
+export function renameByPlugs(
+  day: PlugDay,
+  owners: ReadonlyMap<string, ReadonlySet<string>>,
+  appliances: readonly Appliance[],
+): Map<EpochSeconds, Appliance> {
+  const names = new Map(day.names);
+  for (const cycle of day.cycles) {
+    const check = day.byCycle.get(cycle.start);
+    if (check?.kind !== 'confirmed') continue;
+    const own = owners.get(check.meter);
+    if (!own) continue;
+    const named = names.get(cycle.start);
+    if (named && own.has(labelKey(named.label))) continue;
+    const candidates = appliances
+      .filter((appliance) => own.has(labelKey(appliance.label)))
+      .map((appliance) => ({ ...appliance, minDurationS: null, maxDurationS: null }));
+    const found = classify([cycle], candidates).get(cycle.start);
+    const original = found && appliances.find((appliance) => appliance.id === found.id);
+    if (original) names.set(cycle.start, original);
+  }
+  return names;
 }
