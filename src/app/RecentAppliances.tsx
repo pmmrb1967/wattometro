@@ -10,7 +10,7 @@ import { t } from '../i18n/pt-PT';
 import { formatCents } from '../lib/money';
 import { formatLocalDate } from '../lib/time';
 import { formatKwh, formatPower } from '../lib/units';
-import { labelKey, type PlugTally } from '../nilm/plug-check';
+import { labelKey, mostlyOnPlug, type PlugTally } from '../nilm/plug-check';
 import { useAppliances } from './appliances-store';
 import type { HouseholdEnergy } from './household-energy';
 import { useRecentAppliances } from './use-recent-appliances';
@@ -28,14 +28,12 @@ function PlugNote({
   by: (meter: string, name: string) => string;
 }) {
   if (!tally) return null;
+  const plug = by(tally.meter, tally.name);
   return (
     <span className="hint plug-check appliance-range">
-      {texts.plugConfirmed(
-        by(tally.meter, tally.name),
-        tally.confirmed,
-        tally.judged,
-        formatPower(tally.plugW),
-      )}
+      {mostlyOnPlug(tally)
+        ? texts.plugConfirmed(plug, tally.confirmed, tally.judged, formatPower(tally.plugW))
+        : texts.plugMixed(plug, tally.confirmed, tally.judged)}
     </span>
   );
 }

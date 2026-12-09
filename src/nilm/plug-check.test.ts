@@ -9,6 +9,7 @@ import {
   plugUses,
   risesBy,
   tallyByLabel,
+  mostlyOnPlug,
   tallyCycles,
   type CycleCheck,
   type PlugTrace,
@@ -178,6 +179,16 @@ describe('checkDay', () => {
     expect(day.missed.map((use) => [use.start - START, use.end - START, use.powerW])).toEqual([
       [660, 860, 800],
     ]);
+  });
+});
+
+describe('mostlyOnPlug', () => {
+  it('is the appliance on the plug only when the plug saw most of what it could judge', () => {
+    expect(mostlyOnPlug({ confirmed: 8, judged: 9 })).toBe(true);
+    expect(mostlyOnPlug({ confirmed: 1, judged: 1 })).toBe(true);
+    // A 1440 W heater on the plug, three times under a 1400 W kettle's name.
+    expect(mostlyOnPlug({ confirmed: 3, judged: 6 })).toBe(false);
+    expect(mostlyOnPlug({ confirmed: 1, judged: 4 })).toBe(false);
   });
 });
 

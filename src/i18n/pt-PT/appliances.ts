@@ -80,11 +80,15 @@ export const appliancesTexts = {
       judged === 1
         ? `✓ Confirmado ${by}, que mediu ${power}.`
         : `✓ Confirmado ${by} em ${confirmed} de ${judged} vezes; mediu ${power}.`,
+    plugMixed: (by: string, confirmed: number, judged: number) =>
+      `⚠ Só ${confirmed} de ${judged} vezes vistas ${by}: a app junta aqui o que está ligado nessa tomada a outro aparelho de potência parecida.`,
     plugDiffers: (app: string, percent: number) =>
       `A app, pelo quadro, dá ${app}: ${percent} % de diferença. Se se repetir, volta a dar nome a este grupo.`,
     plugCycle: (name: string) => `✓ ${name}`,
     namedConfirmed: (by: string, confirmed: number, judged: number) =>
       `✓ ${confirmed} de ${judged} confirmadas ${by}`,
+    namedMixed: (by: string, confirmed: number, judged: number) =>
+      `⚠ ${confirmed} de ${judged} vistas ${by}: eram, provavelmente, o que está ligado nela`,
     plugMissedTitle: 'O que as tomadas mediram e a app não viu',
     plugMissed: (name: string, time: string, duration: string, power: string) =>
       `${name}: às ${time}, durante ${duration}, ${power}`,
@@ -161,8 +165,10 @@ export const appliancesTexts = {
     error: 'Não foi possível ler os valores ao segundo dos últimos dias. Tenta mais tarde.',
     plugConfirmed: (by: string, confirmed: number, judged: number, power: string) =>
       `✓ ${confirmed} de ${judged} confirmadas ${by} (${power})`,
+    plugMixed: (by: string, confirmed: number, judged: number) =>
+      `⚠ ${confirmed} de ${judged} vistas ${by}: eram, provavelmente, o que está ligado nela`,
     plugNote:
-      'Com uma tomada ou um circuito com Shelly, "✓ 3 de 4" diz quantas das vezes que a tomada podia julgar ela confirmou: a potência dela subiu quase o mesmo, no mesmo momento. Menos do que todas quer dizer que a app junta a este aparelho outro de potência parecida.',
+      'Com uma tomada ou um circuito com Shelly, "✓ 3 de 4" diz quantas das vezes que a tomada podia julgar ela confirmou: a potência dela subiu quase o mesmo, no mesmo momento. Menos do que todas quer dizer que a app junta a este aparelho outro de potência parecida. Com "⚠ 3 de 6", a tomada viu só uma parte: o aparelho não está nela, e a app juntou-lhe algumas vezes o que lá está ligado (um aquecedor de 1 440 W com uma chaleira de 1 400 W).',
     noDays: 'Ainda não há um dia inteiro com valores ao segundo.',
     intro: (days: number, first: string, last: string) =>
       days === 1

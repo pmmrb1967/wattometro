@@ -56,6 +56,7 @@ import { loadDaySeconds } from './seconds-cache';
 import {
   checkDay,
   type CycleCheck,
+  mostlyOnPlug,
   tallyCycles,
   type DayCheck,
   type PlugTally,
@@ -119,6 +120,9 @@ function FridgeLine({
  * how far the app's power is from the plug's when that is more than 10 %.
  */
 function PlugLine({ tally, by }: { tally: PlugTally; by: string }) {
+  if (!mostlyOnPlug(tally)) {
+    return <p className="hint plug-check">{texts.plugMixed(by, tally.confirmed, tally.judged)}</p>;
+  }
   const differs =
     tally.plugW > 0 ? Math.round((Math.abs(tally.appW - tally.plugW) * 100) / tally.plugW) : 0;
   return (
@@ -151,7 +155,11 @@ function NamedPlugNote({
   return (
     <span className="hint plug-check">
       {' · '}
-      {texts.namedConfirmed(by(tally), tally.confirmed, tally.judged)}
+      {(mostlyOnPlug(tally) ? texts.namedConfirmed : texts.namedMixed)(
+        by(tally),
+        tally.confirmed,
+        tally.judged,
+      )}
     </span>
   );
 }

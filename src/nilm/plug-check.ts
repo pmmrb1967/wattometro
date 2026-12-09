@@ -213,6 +213,16 @@ export interface PlugTally {
   appW: number;
 }
 
+/**
+ * Whether the plug saw most of the cycles it could judge: then the appliance
+ * is on it. Fewer (3 of 6) means the app put under this name some cycles of
+ * what is on that plug, of a similar power (a 1440 W heater under a 1400 W
+ * kettle), not that the appliance is there.
+ */
+export function mostlyOnPlug(tally: Pick<PlugTally, 'confirmed' | 'judged'>): boolean {
+  return tally.confirmed * 2 > tally.judged;
+}
+
 /** The plug that confirmed most of these cycles; null when none confirmed any. */
 export function tallyCycles(
   cycles: readonly Pick<Cycle, 'start' | 'powerW'>[],
