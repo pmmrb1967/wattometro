@@ -366,6 +366,18 @@ describe('the plugs as the truth for the names', () => {
       'Aquecedor 2R',
     );
   });
+
+  it("names a pulsing cycle after a steady appliance of the plug's: a thermostat's on and off", () => {
+    const pulsing = { ...cycle(16_000, 1400, 1440), pulses: { periodS: 90 } } as unknown as Cycle;
+    const more = {
+      cycles: [...cycles, pulsing],
+      names,
+      byCycle: new Map(byCycle).set(pulsing.start, seen()),
+    };
+    expect(renameByPlugs(more, plugOwners([day]), [heater, kettle]).get(pulsing.start)?.label).toBe(
+      'Aquecedor 2R',
+    );
+  });
 });
 
 describe('withPlugged', () => {

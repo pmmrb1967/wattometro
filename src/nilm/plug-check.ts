@@ -340,8 +340,9 @@ export function plugOwners(days: readonly PlugDay[]): Map<string, Set<string>> {
  * The names with the plugs as the truth: a cycle a plug saw start, named
  * after none of that plug's own appliances (or not named), becomes the one of
  * them it fits by power and shape, whatever its duration (the plug saw it,
- * and a heater's thermostat cycle can be shorter than any seen before). One
- * that fits none keeps its name. The kettle's 1440 W cycles that the heater's
+ * and a heater's thermostat cycle can be shorter than any seen before) and
+ * whether it pulses (the thermostat switching the heater calibrated steady on
+ * and off). One that fits none keeps its name. The kettle's 1440 W cycles that the heater's
  * plug saw become "Aquecedor 2R".
  */
 export function renameByPlugs(
@@ -359,7 +360,12 @@ export function renameByPlugs(
     if (named && own.has(labelKey(named.label))) continue;
     const candidates = appliances
       .filter((appliance) => own.has(labelKey(appliance.label)))
-      .map((appliance) => ({ ...appliance, minDurationS: null, maxDurationS: null }));
+      .map((appliance) => ({
+        ...appliance,
+        minDurationS: null,
+        maxDurationS: null,
+        pulsing: cycle.pulses !== undefined,
+      }));
     const found = classify([cycle], candidates).get(cycle.start);
     const original = found && appliances.find((appliance) => appliance.id === found.id);
     if (original) names.set(cycle.start, original);
