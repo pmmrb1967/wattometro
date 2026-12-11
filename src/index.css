@@ -1488,6 +1488,8 @@ a.action:hover::after {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* Stay on the right also when a long description pushes them onto their own line. */
+  margin-left: auto;
 }
 
 .device-rename {
