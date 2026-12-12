@@ -1,0 +1,22 @@
+# Temporary Worker for the outbound WebSocket test (docs/shelly.md, «Teste do
+# WebSocket de saída»). Not part of the app: deleted after the test with
+#   pnpm exec wrangler delete -c server/ws-probe/wrangler.toml
+# Deploy: pnpm exec wrangler deploy -c server/ws-probe/wrangler.toml
+# Secrets: wrangler secret put PROBE_TOKEN / PROBE_ADMIN -c server/ws-probe/wrangler.toml
+name = "ws-probe"
+main = "probe.ts"
+# Wattómetro's own Cloudflare account (never Faturómetro's): the login on this machine sees several.
+account_id = "0fcf1ed22512b5ad46f39cf8eb61d82f"
+compatibility_date = "2026-10-01"
+# The plug connects from home: https://ws-probe.wattometro.workers.dev
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "PROBE"
+class_name = "Probe"
+
+# SQLite storage: the only kind of Durable Object on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Probe"]
