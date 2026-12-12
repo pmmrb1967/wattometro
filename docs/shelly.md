@@ -179,7 +179,36 @@ Desde o `plug-0.2.0` (decidido pelo utilizador a 2026-12-08). A app não chega �
 - **A pedido** (Agora → Tomadas e circuitos, `POST /v1/devices/:id/switch`): qualquer tomada ou circuito com o `plug-0.2.0`. Uma tomada marcada "não deve ser interrompida" (Definições → Dispositivos, com uma nota como "arca congeladora") pede confirmação antes de desligar.
 - **Automático** (`server/src/shed.ts`), só nas tomadas marcadas "pode ser desligada automaticamente" (nunca numa marcada "não interromper"; a cozinha não está marcada): quando um minuto do Shelly do quadro chega com pico acima de 1,2 × a potência contratada (onde o contador começa a contar para cortar, `src/data/power-trip.json`), a app manda desligar as marcadas que estão ligadas e a gastar, a que gasta mais primeiro, até o resto caber. Volta a ligar só o que ela própria desligou, pelo menos 5 min depois, uma por minuto, quando o pico dos últimos 5 min mais a potência da tomada no corte ficar abaixo de 90 % do limite. Uma tomada que o utilizador desligou na app não volta a ligar-se sozinha. Avisa pelo aviso "Potência perto do corte" (`docs/alerts.md`).
 - **Demora:** a ordem chega com o envio seguinte da tomada, até ~1 min (até ~5 min numa tomada parada, desde o `plug-0.3.0`); o corte automático, até ~2 min depois do pico (o minuto do quadro fecha e chega; depois a tomada envia o seu). Pela curva do contador (`docs/contracted-power.md`), em 6,9 kVA a 1,5 × corta ao fim de ~167 s e a 2 × ao fim de ~62 s: chega para excessos moderados, não para um muito grande. Escolhido pelo utilizador a 2026-12-08 (opção a); o corte local pelo Shelly do quadro, sem internet, fica para uma fase seguinte (precisa de IP fixo nas tomadas e de memória no script do EM).
-- Por confirmar: ☐ o estado do relé depois de a tomada reiniciar (falha de luz); ☐ a primeira ordem real em casa.
+- Por confirmar: ☐ o estado do relé depois de a tomada reiniciar (falha de luz; a do aquecedor tem `initial_state: "off"`, lido a 2026-12-12, por confirmar na prática); ☐ a primeira ordem real em casa.
+
+### Teste do WebSocket de saída
+
+Em teste desde 2026-12-12 (pedido pelo utilizador): saber se o **WebSocket de saída** dos Shelly (`Ws`) permite ligar e desligar uma tomada em ~1 s, em vez de esperar pelo envio seguinte (até 1–5 min). A tomada abre a ligação para o servidor (sem problemas com o router) e o servidor chama `Switch.Set` por ela, sem passar pelo script.
+
+O que diz a documentação (consultada a 2026-12-12):
+
+- **Shelly** ([Ws](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Ws), [Notificações](https://shelly-api-docs.shelly.cloud/gen2/General/Notifications), [Switch](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch), [API `Shelly` dos scripts](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/Shelly)): a configuração tem só `enable`, `server` (`wss://` usa TLS) e `ssl_ca`; mudar pede reinício (`restart_required`). Canal RPC com "todas as funcionalidades" dos canais de entrada, e um estado completo (`NotifyFullStatus`) ao ligar. Nada documentado sobre autenticação da ligação de saída, um URL com parâmetros, nem forma de filtrar ou espaçar os `NotifyStatus` (o firmware envia-os; o `Switch` não tem limiar de notificação). O script não os controla: `Shelly.emitEvent` só acrescenta eventos, `addStatusHandler` só recebe, e não há cliente WebSocket nos scripts.
+- **Cloudflare** ([preços](https://developers.cloudflare.com/durable-objects/platform/pricing/), [limites](https://developers.cloudflare.com/durable-objects/platform/limits/), [WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), páginas de 13/11 a 11/12/2026): Durable Objects no plano gratuito, só com SQLite; por dia, 100 000 pedidos, 13 000 GB-s, 5 M linhas lidas e 100 000 escritas. As mensagens recebidas contam 20:1 como pedidos; as enviadas e os pings não contam; com a Hibernation API, o tempo a dormir não conta (uma mensagem acorda o objeto). Um objeto acordado 24 h a 128 MB gasta ~10 800 GB-s, por isso as mensagens não pedidas pesam pouco: mesmo uma por segundo nas duas tomadas dá ~8 600 pedidos por dia.
+
+O teste (Worker à parte, `ws-probe`, `server/ws-probe/`; nada muda na app):
+
+1. `ws-probe.wattometro.workers.dev`, com um Durable Object (SQLite, hibernação). Aceita `/ws?token=…` ou `/ws/<token>` (segredo `PROBE_TOKEN`). Conta as mensagens por hora e tipo, o pico por minuto e os **nomes** dos campos que mudaram (`switch:0.apower`); os valores lêem-se e deitam-se fora. As contagens da hora vão no anexo do socket e passam ao SQLite uma vez por hora (poucas escritas, seja qual for o ritmo).
+2. **Tomada do aquecedor** (`192.168.1.57`, escolhida pelo utilizador: liga-se e desliga-se o aquecedor para provocar mudanças). `pnpm ws-probe setup --host 192.168.1.57` (`--path` para o token no caminho), `device`, `stats`, `switch on|off`, `off`. Variáveis `WS_PROBE_URL`, `WS_PROBE_TOKEN` e `WS_PROBE_ADMIN` no `.env`.
+3. Medir 24–48 h: mensagens por dia e pico por minuto com o aquecedor a ciclar, quedas e regressos da ligação, pedidos e GB-s no painel, memória livre na tomada.
+4. Ordens pelo canal: tempo até à resposta; o `/v1/ingest` continua igual; o botão da tomada continua a mandar; tempo a voltar depois de faltar a luz.
+5. No fim: `pnpm ws-probe off --host 192.168.1.57`, `wrangler delete -c server/ws-probe/wrangler.toml` e tirar as variáveis do `.env`.
+
+Avança-se se: a autenticação funcionar (no URL ou no caminho); as duas tomadas ficarem abaixo de ~10 % dos pedidos e da duração gratuitos; a ordem chegar em menos de 2 s; a ligação voltar em menos de 1 min; a tomada não ficar sem memória.
+
+Na app, depois: `device_commands` continua a ser a referência e o WebSocket só o caminho rápido (sem ligação, a ordem segue no envio do minuto). Uma ordem cumprida pelo canal tem de ficar marcada como cumprida no servidor, porque não passa pelo `wattometro_cmd` do script: senão voltava no envio seguinte e podia desfazer o botão carregado entretanto. O corte automático continua preso ao minuto do quadro (o corte local continua a fazer falta). O Durable Object fica fino e atrás de uma interface, para em Node ser um servidor WebSocket normal.
+
+Registo:
+
+- ☑ 2026-12-12: `ws-probe` publicado; `Ws.SetConfig` na tomada do aquecedor responde `restart_required: true` e não liga sem reiniciar. Antes: `enable: false`, `ssl_ca: "ca.pem"`. Memória livre 140 KB (mínimo 75,7 KB); script `mem_peak` 18,8 KB de ~25 KB.
+- ☑ 2026-12-12: o relé da tomada do aquecedor está com `initial_state: "off"`. Num reinício por software (`Shelly.Reboot`, `pnpm ws-probe reboot`) **o relé ficou como estava** (ligado antes e depois); falta ver numa falha de luz, onde deve ficar desligado.
+- ☑ 2026-12-12 12:27 UTC: depois do reinício, o WebSocket ligou-se ao fim de 9,6 s, **com o token no URL** (`?token=…`, aceite pelo firmware 2.2.0). Mensagens ao ligar: um `NotifyFullStatus` (~1,5 KB, com o identificador `shellyplugmg3-…`) e um `NotifyStatus` (`ws.connected`).
+- ☑ 2026-12-12: **`Switch.Set` pelo canal funciona sem a password da tomada**: desligar 62 ms, ligar 68 ms (do Worker até à resposta da tomada). Memória livre na tomada sem mudança (140 KB).
+- ☐ Mensagens por dia e pico por minuto com o aquecedor a ciclar; quedas da ligação; pedidos e GB-s no painel; o `/v1/ingest` continua igual; botão da tomada; falha de luz.
 
 ### Aparelho da tomada
 
