@@ -80,6 +80,8 @@ function seed(db: DatabaseSync, household: string, minutes = 2100) {
       VALUES ('a-${household}', '${household}', 'Máquina', 2000, '[2000]', 0, 1, 'e-${household}');
     INSERT INTO always_on (id, household_id, label, quantity, measured, created_at)
       VALUES ('o-${household}', '${household}', 'Router', 1, 0, 1);
+    INSERT INTO plug_labels (id, household_id, device_id, kind, start, "end", label, created_at)
+      VALUES ('p-${household}', '${household}', 'd1-${household}', 'plugged', 10, NULL, 'Tostadeira', 1);
     INSERT INTO signatures (id, household_id, device_id, channel, label, start_at, end_at,
         created_at)
       VALUES ('s-${household}', '${household}', 'd1-${household}', 0, 'Forno', 10, 70, 1);
@@ -155,6 +157,7 @@ const TABLES = [
   'equipment',
   'appliances',
   'always_on',
+  'plug_labels',
   'signatures',
   'signature_seconds',
   'outages',

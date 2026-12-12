@@ -27,6 +27,7 @@ import { freeAiRoutes } from './routes/ai-free';
 import { pushRoutes } from './routes/push';
 import { householdRoutes } from './routes/household';
 import { devicesRoutes } from './routes/devices';
+import { plugLabelsRoutes } from './routes/plug-labels';
 import { nowRoutes } from './routes/now';
 import { tariffsRoutes } from './routes/tariffs';
 import { qualityRoutes } from './routes/quality';
@@ -77,6 +78,7 @@ export function createApp(config: AppConfig): Hono<AppEnv> {
   pushRoutes(app, context);
   householdRoutes(app, context);
   devicesRoutes(app, context);
+  plugLabelsRoutes(app, context);
   nowRoutes(app, context);
   tariffsRoutes(app, context);
   qualityRoutes(app, context);

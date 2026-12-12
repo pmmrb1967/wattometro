@@ -86,6 +86,7 @@ const TABLES: Record<Exclude<Section, 'household'>, string> = {
   equipment: 'equipment',
   appliances: 'appliances',
   alwaysOn: 'always_on',
+  plugLabels: 'plug_labels',
   signatures: 'signatures',
   signatureSeconds: 'signature_seconds',
   outages: 'outages',
@@ -103,6 +104,7 @@ const WHOLE: Partial<Record<Section, string>> = {
   equipment: 'id',
   appliances: 'id',
   alwaysOn: 'id',
+  plugLabels: 'id',
   signatures: 'id',
   outages: 'boot_at, device_id',
 };
@@ -158,7 +160,10 @@ export async function exportPage(
   section: Section,
   cursor: Cursor | null,
 ): Promise<Page> {
-  const columns = columnsOf(section).join(', ');
+  // Quoted: plug_labels has a column named end, a keyword in SQL.
+  const columns = columnsOf(section)
+    .map((name) => `"${name}"`)
+    .join(', ');
   if (section === 'household') {
     const row = await sql.first<Record<string, unknown>>(
       `SELECT h.quality_zone, h.location_name, h.latitude_cdeg, h.longitude_cdeg,
@@ -250,7 +255,7 @@ function inserts(
     const part = rows.slice(start, start + perStatement);
     const marks = `(${Array.from({ length: width }, () => '?').join(', ')})`;
     statements.push({
-      query: `INSERT OR IGNORE INTO ${table} (household_id, ${columns.join(', ')}) VALUES ${part
+      query: `INSERT OR IGNORE INTO ${table} (household_id, ${columns.map((name) => `"${name}"`).join(', ')}) VALUES ${part
         .map(() => marks)
         .join(', ')}`,
       params: part.flatMap((row) => [householdId, ...row]),
@@ -326,7 +331,8 @@ export async function restoreRows(
     const ids = new Set(await parentIds(sql, table, householdId));
     kept = kept.filter((row) => ids.has(String(row[at(column)])));
   };
-  if (['signatures', 'outages', 'minutes'].includes(section)) await owned('devices', 'device_id');
+  if (['signatures', 'outages', 'minutes', 'plugLabels'].includes(section))
+    await owned('devices', 'device_id');
   if (section === 'signatureSeconds') await owned('signatures', 'signature_id');
   if (section === 'appliances' || section === 'alwaysOn') {
     const ids = new Set(await parentIds(sql, 'equipment', householdId));

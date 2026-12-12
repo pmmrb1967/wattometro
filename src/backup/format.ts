@@ -134,6 +134,16 @@ export const SECTIONS = {
     ['created_at', 'int'],
     ['equipment_id', 'text?'],
   ],
+  // Added 2026-12-12 (migration 0038): what was on each plug, and when. An older copy has none.
+  plugLabels: [
+    ['id', 'text'],
+    ['device_id', 'text'],
+    ['kind', 'text'],
+    ['start', 'int'],
+    ['end', 'int?'],
+    ['label', 'text'],
+    ['created_at', 'int'],
+  ],
   signatures: [
     ['id', 'text'],
     ['device_id', 'text'],

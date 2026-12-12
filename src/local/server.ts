@@ -168,6 +168,9 @@ export function createLocalServer(
         return json({ error: 'not_configured' }, 503);
       case 'GET /v1/devices':
         return json({ devices: [] });
+      // No plugs without a Shelly: nothing was ever on one.
+      case 'GET /v1/plug-labels':
+        return json({ labels: [] });
       case 'GET /v1/now': {
         const now = Math.floor(clock());
         return json({

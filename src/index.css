@@ -2196,6 +2196,50 @@ a.action:hover::after {
   padding: 0 14px;
 }
 
+/* What is on a plug for several and its uses today (src/app/PlugToday.tsx): own lines. */
+.plug-list li > .plug-today {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+.plug-today p {
+  margin: 0 0 4px;
+}
+
+.plug-today .link-button {
+  min-height: 40px;
+}
+
+/* The uses are list items inside a plug's item: none of .plug-list li applies. */
+.plug-list .plug-uses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plug-list .plug-uses li {
+  display: block;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+
+.plug-name-form {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.plug-name-form input {
+  max-width: 24em;
+}
+
+.plug-name-form .secondary,
+.plug-name-form .primary {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
 /* The relay: its state, then the button, at the end of the line. */
 .plug-switch {
   display: inline-flex;

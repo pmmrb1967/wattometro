@@ -108,6 +108,9 @@ export function demoResponse(method: string, path: string, body?: unknown): Resp
       return json({ error: 'not_configured' }, 503);
     case 'GET /v1/devices':
       return json({ devices: devices(data) });
+    // The demonstration's house has no plugs.
+    case 'GET /v1/plug-labels':
+      return json({ labels: [] });
     case 'GET /v1/now':
       return json(now(data));
     case 'GET /v1/energy': {

@@ -17,6 +17,9 @@ import { formatLisbonTime, lisbonDate, lisbonDayLength, startOfLisbonDay } from 
 import { formatKwh, formatPower, formatVolts } from '../lib/units';
 import { fetchNow, type Device, type Meter, type Now } from './api';
 import { pendingOrder, usePlugSwitches } from './plug-switch';
+import { PlugToday } from './PlugToday';
+import { usePlugLabels } from './plug-labels';
+import { useAppliances } from './appliances-store';
 import { AnomalyCard } from './Anomalies';
 import { EredesHomeCard } from './EredesHomeCard';
 import { BillForecastCard } from './BillForecast';
@@ -406,11 +409,13 @@ function PlugOther({
  * day, or on its own when no Shelly measures the house.
  */
 function PlugsCard({
+  householdId,
   plugs,
   house,
   now,
   tariff,
 }: {
+  householdId: string;
   plugs: readonly Meter[];
   /** The house's quarter hours today, from its Shelly; null without one. */
   house: Meter['today']['quarters'] | null;
@@ -419,6 +424,17 @@ function PlugsCard({
 }) {
   const texts = t.now.plugs;
   const switches = usePlugSwitches();
+  const plugLabels = usePlugLabels(now);
+  const known = useAppliances(householdId);
+  const devices = useMemo(() => [...switches.devices.values()], [switches.devices]);
+  // The names to offer: the appliances the app knows and what was said today.
+  const names = useMemo(() => {
+    const all = [
+      ...(known.kind === 'ready' ? known.appliances.map((item) => item.label) : []),
+      ...plugLabels.labels.map((item) => item.label),
+    ];
+    return [...new Set(all)].sort((a, b) => a.localeCompare(b, 'pt'));
+  }, [known, plugLabels.labels]);
   return (
     <section className="card plugs">
       <h2>{texts.title}</h2>
@@ -454,6 +470,18 @@ function PlugsCard({
               </span>
               <PlugSwitch device={switches.devices.get(plug.deviceId)} order={switches.order} />
               <PlugOther device={switches.devices.get(plug.deviceId)} dismiss={switches.dismiss} />
+              {plug.role === 'appliance' && (
+                <PlugToday
+                  householdId={householdId}
+                  device={switches.devices.get(plug.deviceId)}
+                  devices={devices}
+                  labels={plugLabels.labels}
+                  names={names}
+                  energyWh={today.energyWh}
+                  now={now}
+                  onChanged={plugLabels.reload}
+                />
+              )}
             </li>
           );
         })}
@@ -556,6 +584,7 @@ export function Home() {
               )}
               {plugs.length > 0 && (
                 <PlugsCard
+                  householdId={me.householdId}
                   plugs={plugs}
                   house={houseMeters.length === 1 ? houseMeters[0]!.today.quarters : null}
                   now={now.now}
