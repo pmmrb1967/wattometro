@@ -23,6 +23,8 @@ Os dispositivos levam o `token_hash`. Numa base nova, um Shelly que já enviava 
 
 Desde 2026-12-09 os dispositivos levam também o que cada um mede (`role`), como a app o pode ligar e desligar (`can_shed`, `keep_on`, `keep_on_note`) e o aparelho ligado na tomada (`appliance_labels`, «Aparelho da tomada» em `docs/shelly.md`). Não levam o que o script disse por último (o relé, a potência) nem o aviso de outro aparelho: voltam com o envio seguinte e com o Cron. Uma coluna acrescentada depois de já haver cópias fica no fim da secção, com o valor por omissão da base (`src/backup/format.ts`): uma cópia anterior repõe os dispositivos como antes, como o Shelly da casa inteira, sem associação.
 
+Desde 2026-12-12 a cópia leva também o que esteve ligado em cada tomada e quando (`plugLabels`, tabela `plug_labels`, «O que está ligado» em `docs/shelly.md`). Uma cópia anterior não tem esta secção e repõe-se na mesma; as linhas de um dispositivo que não é da casa ficam de fora, como as calibrações.
+
 ## O ficheiro
 
 `wattometro-casa-AAAA-MM-DD.wmbk` (dia de Lisboa). Dentro, depois de aberto, há uma linha por página:

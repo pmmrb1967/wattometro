@@ -222,6 +222,16 @@ Desde 2026-12-09 (pedido pelo utilizador), opcional: em Definições › Dados e
 - **Outro aparelho:** o Cron (a cada 5 min, `server/src/plug-appliance.ts`) lê os últimos 20 minutos da tomada. Um uso é uma sequência de minutos a 30 W ou mais (pausas do termóstato até 3 min dentro), de pelo menos 3 minutos; muda de uso quando o pico sai do patamar. A potência do uso é a mediana dos picos dos minutos, que numa carga resistiva a ciclar é a potência ligada. Se o último uso não bate com nenhum dos aparelhos (margem de 15 % ou 25 W: a tomada mede à sua tensão, o aparelho foi aprendido a 230 V pelo quadro), fica marcado no dispositivo (`other_since`, `other_w`) e avisa uma vez: em Agora, junto à tomada ("Sim, mudei" abre os Dispositivos; "Não, ignorar" esquece-o até ao uso seguinte), e por notificação push a quem ativou "Uma tomada parece ter outro aparelho ligado" (`docs/alerts.md`). Desaparece quando o aparelho volta, ao dispensar, ou ao mudar a associação (`src/domain/plug-appliance.ts`).
 - Custo: 20 linhas lidas por tomada associada a cada 5 min (~5 800 por dia).
 
+### O que está ligado
+
+Desde 2026-12-12 (pedido pelo utilizador; passo 1 de 3). Numa tomada para vários aparelhos (sem «Aparelho da tomada»), em Agora › Tomadas e circuitos:
+
+- **«O que está ligado?»**: um nome, novo ou já conhecido (os aparelhos que a app reconhece e o que já foi dito), fica a valer a partir desse momento até se mudar ou carregar em «Nada ou vários» (`PUT /v1/devices/:id/plugged`).
+- **Usos de hoje**: cada uso da tomada (minutos a 30 W ou mais, pausas até 3 min dentro, pelo menos 1 min: `plugUses`) com a hora, a duração e a potência mediana; o nome é o do uso, se lhe foi dado, ou o que estava ligado quando começou (`labelOfUse`, `src/domain/plug-labels.ts`). Sem nome: **«O que era?»** (`POST /v1/devices/:id/uses`), que substitui um nome dado a um uso sobreposto.
+- Guardado em `plug_labels` (migração 0038): `kind` `plugged` (de `start` até `end`, `null` enquanto estiver ligado) ou `use` (um uso nomeado depois). Nomes livres, até 60 caracteres. Entra na cópia da casa (`docs/backup.md`).
+- Visto num servidor local (2026-12-12): uma tomada com dois usos (3 min a 1,60 kW e 2 min a 142 W), nomeados pelos dois caminhos, no computador e no telemóvel.
+- A seguir (passo 2): a app aprende cada aparelho com os usos medidos pela tomada (potência a 230 V pela tensão da tomada, durações, ritmo) e, quando o quadro viu o mesmo ciclo, com o que só ele vê; passo 3: custo por uso e dúvida entre aparelhos parecidos (tostadeira e micro-ondas).
+
 ### Papel de cada dispositivo
 
 Cada dispositivo diz o que mede (`devices.role`, migração 0035; `src/domain/device-role.ts`): a casa inteira (`house`, o EM do quadro), um circuito (`circuit`) ou uma tomada (`appliance`). Só a casa inteira entra no consumo da casa, na potência contratada, na qualidade da tensão, nos avisos e no NILM; os circuitos e as tomadas aparecem à parte (Agora; Consumo, ao escolher o contador). O servidor filtra nas rotas (`/v1/power`, `/v1/quality`, `/v1/outages`, avisos), lendo as linhas das tomadas e deitando-as fora: são poucas, e assim nenhuma consulta SQL mudou. Um dispositivo que já não está na lista conta como a casa (os dados de antes dos papéis eram dela).
