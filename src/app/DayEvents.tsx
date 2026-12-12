@@ -57,6 +57,7 @@ import {
   checkDay,
   type CycleCheck,
   mostlyOnPlug,
+  assignedPlugs,
   plugOwners,
   renameByPlugs,
   withPlugged,
@@ -495,7 +496,12 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
       result,
       appliances,
       tariff,
-      renameByPlugs(day, withPlugged(plugOwners([day]), devices), appliances),
+      renameByPlugs(
+        day,
+        withPlugged(plugOwners([day]), devices),
+        appliances,
+        assignedPlugs(devices),
+      ),
     );
   }, [result, appliances, tariff, check, devices]);
 

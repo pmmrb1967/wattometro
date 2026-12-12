@@ -14,6 +14,7 @@ import { classify, type Appliance } from '../nilm/appliances';
 import { analyseDay, nameDay, type DayAnalysis } from '../nilm/day';
 import {
   checkDay,
+  assignedPlugs,
   plugOwners,
   renameByPlugs,
   withPlugged,
@@ -121,9 +122,10 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
     });
   }
   const owners = withPlugged(plugOwners(plugDays), input.devices);
+  const assigned = assignedPlugs(input.devices);
   const named = plugDays.map((day) => ({
     ...day,
-    names: renameByPlugs(day, owners, input.appliances),
+    names: renameByPlugs(day, owners, input.appliances, assigned),
   }));
 
   const days: RecentDay[] = analyses.map((analysis, index) => {

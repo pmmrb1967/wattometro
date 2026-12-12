@@ -344,45 +344,96 @@ export function plugOwners(days: readonly PlugDay[]): Map<string, Set<string>> {
  * whether it pulses (the thermostat switching the heater calibrated steady on
  * and off). One that fits none keeps its name. The kettle's 1440 W cycles that the heater's
  * plug saw become "Aquecedor 2R".
+ *
+ * `assigned` (assignedPlugs): a name the user gave a plug is that plug's only.
+ * A cycle loses it when another plug saw it start, or when that plug could
+ * tell and was quiet; it then takes another name it fits, or none. On
+ * 12/12/2026 the toaster on the kitchen plug, unknown to the app, came out as
+ * the heater of QuartoPB; now it stays unnamed until the user names it.
  */
 export function renameByPlugs(
   day: PlugDay,
   owners: ReadonlyMap<string, ReadonlySet<string>>,
   appliances: readonly Appliance[],
+  assigned: ReadonlyMap<string, string> = new Map(),
 ): Map<EpochSeconds, Appliance> {
   const names = new Map(day.names);
   for (const cycle of day.cycles) {
     const check = day.byCycle.get(cycle.start);
-    if (check?.kind !== 'confirmed') continue;
-    const own = owners.get(check.meter);
-    if (!own) continue;
     const named = names.get(cycle.start);
-    if (named && own.has(labelKey(named.label))) continue;
-    const candidates = appliances
-      .filter((appliance) => own.has(labelKey(appliance.label)))
-      .map((appliance) => ({
-        ...appliance,
-        minDurationS: null,
-        maxDurationS: null,
-        pulsing: cycle.pulses !== undefined,
-      }));
-    const found = classify([cycle], candidates).get(cycle.start);
-    const original = found && appliances.find((appliance) => appliance.id === found.id);
-    if (original) names.set(cycle.start, original);
+    const ruledOut = (label: string) => {
+      const meter = assigned.get(labelKey(label));
+      if (meter === undefined || !check) return false;
+      if (check.kind === 'confirmed') return check.meter !== meter;
+      return check.judgedBy.includes(meter);
+    };
+    const fits = (candidates: Appliance[], relaxed: boolean) => {
+      const loose = relaxed
+        ? candidates.map((appliance) => ({
+            ...appliance,
+            minDurationS: null,
+            maxDurationS: null,
+            pulsing: cycle.pulses !== undefined,
+          }))
+        : candidates;
+      const found = classify([cycle], loose).get(cycle.start);
+      return found && appliances.find((appliance) => appliance.id === found.id);
+    };
+    const wrong = named !== undefined && ruledOut(named.label);
+    if (check?.kind === 'confirmed') {
+      const own = owners.get(check.meter);
+      if (!own && !wrong) continue;
+      if (named && !wrong && own?.has(labelKey(named.label))) continue;
+      const candidates = appliances.filter(
+        (appliance) => own?.has(labelKey(appliance.label)) && !ruledOut(appliance.label),
+      );
+      const original = fits(candidates, true);
+      if (original) names.set(cycle.start, original);
+      else if (wrong) names.delete(cycle.start);
+    } else if (wrong) {
+      const original = fits(
+        appliances.filter((appliance) => !ruledOut(appliance.label)),
+        false,
+      );
+      if (original) names.set(cycle.start, original);
+      else names.delete(cycle.start);
+    }
   }
   return names;
 }
 
 /**
+ * The plug of each name the user gave one (Definições › Dispositivos), by
+ * labelKey: the meter `device:0`. A plug for several (none given) has none.
+ */
+export function assignedPlugs(
+  devices: readonly { id: string; applianceLabels?: readonly string[] | null }[],
+): Map<string, string> {
+  const assigned = new Map<string, string>();
+  for (const device of devices) {
+    for (const label of device.applianceLabels ?? [])
+      assigned.set(labelKey(label), `${device.id}:0`);
+  }
+  return assigned;
+}
+
+/**
  * What the user said is plugged into each plug (Definições › Dispositivos,
  * src/domain/plug-appliance.ts) over what plugOwners worked out: the meter
- * `device:0` of each, with its names. A plug for several keeps what was seen.
+ * `device:0` of each, with its names. A plug for several keeps what was seen,
+ * less the names given to another plug.
  */
 export function withPlugged(
   owners: ReadonlyMap<string, ReadonlySet<string>>,
   devices: readonly { id: string; applianceLabels?: readonly string[] | null }[],
 ): Map<string, Set<string>> {
-  const result = new Map([...owners].map(([meter, own]) => [meter, new Set(own)]));
+  const assigned = assignedPlugs(devices);
+  const result = new Map<string, Set<string>>();
+  for (const [meter, own] of owners) {
+    // A name the user gave another plug is not this one's, whatever it seemed to see.
+    const kept = [...own].filter((key) => (assigned.get(key) ?? meter) === meter);
+    if (kept.length > 0) result.set(meter, new Set(kept));
+  }
   for (const device of devices) {
     if (!device.applianceLabels || device.applianceLabels.length === 0) continue;
     result.set(`${device.id}:0`, new Set(device.applianceLabels.map(labelKey)));

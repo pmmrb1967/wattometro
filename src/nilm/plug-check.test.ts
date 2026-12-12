@@ -14,6 +14,7 @@ import {
   plugOwners,
   renameByPlugs,
   withPlugged,
+  assignedPlugs,
   tallyCycles,
   type CycleCheck,
   type PlugTrace,
@@ -396,5 +397,101 @@ describe('withPlugged', () => {
         ['k:0', new Set(['airfryer'])],
       ]),
     );
+  });
+});
+
+describe('a name the user gave a plug belongs to that plug', () => {
+  // 12/12/2026: the toaster on the kitchen plug (1,60 kW), unknown to the app,
+  // came out as "Aquecedor 2R", whose plug (QuartoPB) the user had named.
+  const base = { pulsing: false, minDurationS: null, maxDurationS: null, heats: null };
+  const heater: Appliance = {
+    ...base,
+    id: 'h',
+    label: 'Aquecedor 2R',
+    powerW: 1440,
+    statesW: [1440],
+  };
+  const micro: Appliance = { ...base, id: 'm', label: 'Microondas', powerW: 1545, statesW: [1545] };
+  const toaster: Appliance = {
+    ...base,
+    id: 't',
+    label: 'Tostadeira',
+    powerW: 1510,
+    statesW: [1510],
+  };
+  const devices = [
+    { id: 'q', applianceLabels: ['Aquecedor 1R', 'Aquecedor 2R'] },
+    { id: 'c', applianceLabels: null },
+  ];
+  const assigned = assignedPlugs(devices);
+  const toast = cycle(0, 284, 1500);
+  const dayWith = (check: CycleCheck, named: Appliance = heater) => ({
+    cycles: [toast],
+    names: new Map([[toast.start, named]]),
+    byCycle: new Map([[toast.start, check]]),
+  });
+  const byKitchen: CycleCheck = {
+    kind: 'confirmed',
+    meter: 'c:0',
+    name: 'Cozinha',
+    plugW: 1600,
+    judgedBy: ['c:0', 'q:0'],
+  };
+
+  it('maps each name the user gave to its plug', () => {
+    expect(assignedPlugs(devices)).toEqual(
+      new Map([
+        ['aquecedor 1r', 'q:0'],
+        ['aquecedor 2r', 'q:0'],
+      ]),
+    );
+  });
+
+  it('takes a name away from another plug that seemed to have it', () => {
+    const seen = new Map([['c:0', new Set(['aquecedor 2r'])]]);
+    expect(withPlugged(seen, devices)).toEqual(
+      new Map([['q:0', new Set(['aquecedor 1r', 'aquecedor 2r'])]]),
+    );
+  });
+
+  it("leaves unnamed a cycle another plug saw, when none of that plug's appliances fits", () => {
+    const day = dayWith(byKitchen);
+    const owners = withPlugged(plugOwners([day]), devices);
+    expect(renameByPlugs(day, owners, [heater, micro], assigned).has(toast.start)).toBe(false);
+  });
+
+  it("names it after the other plug's appliance when one fits", () => {
+    const owners = withPlugged(new Map([['c:0', new Set(['tostadeira'])]]), devices);
+    const renamed = renameByPlugs(dayWith(byKitchen), owners, [heater, micro, toaster], assigned);
+    expect(renamed.get(toast.start)?.label).toBe('Tostadeira');
+  });
+
+  it("gives it another name when the appliance's own plug was quiet", () => {
+    const quiet: CycleCheck = { kind: 'elsewhere', judgedBy: ['q:0'] };
+    const owners = withPlugged(new Map(), devices);
+    expect(
+      renameByPlugs(dayWith(quiet), owners, [heater, micro], assigned).get(toast.start)?.label,
+    ).toBe('Microondas');
+    expect(renameByPlugs(dayWith(quiet), owners, [heater], assigned).has(toast.start)).toBe(false);
+  });
+
+  it("keeps the name when the appliance's plug could not tell, or saw it", () => {
+    const unknown: CycleCheck = { kind: 'unknown', judgedBy: [] };
+    const owners = withPlugged(new Map(), devices);
+    expect(
+      renameByPlugs(dayWith(unknown), owners, [heater, micro], assigned).get(toast.start)?.label,
+    ).toBe('Aquecedor 2R');
+    const seen: CycleCheck = { ...byKitchen, meter: 'q:0', name: 'QuartoPB' };
+    expect(
+      renameByPlugs(dayWith(seen), owners, [heater, micro], assigned).get(toast.start)?.label,
+    ).toBe('Aquecedor 2R');
+  });
+
+  it('leaves a name no plug was given as before', () => {
+    const owners = withPlugged(new Map(), devices);
+    expect(
+      renameByPlugs(dayWith(byKitchen, micro), owners, [heater, micro], assigned).get(toast.start)
+        ?.label,
+    ).toBe('Microondas');
   });
 });
