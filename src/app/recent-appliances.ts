@@ -9,7 +9,8 @@
  */
 import { addDays } from '../domain/consumption';
 import { tariffOn, type Tariff } from '../domain/tariff';
-import { lisbonDayLength, type LocalDate } from '../lib/time';
+import type { PlugLabel } from '../domain/plug-labels';
+import { lisbonDayLength, startOfLisbonDay, type LocalDate } from '../lib/time';
 import { classify, type Appliance } from '../nilm/appliances';
 import { analyseDay, nameDay, type DayAnalysis } from '../nilm/day';
 import {
@@ -28,8 +29,10 @@ import {
   type RecentAppliances,
   type RecentDay,
 } from '../nilm/recent';
+import { nameByPlugLabels, plugLessons } from '../nilm/plug-lessons';
 import { decodeSecondsRecords } from '../nilm/series';
-import type { Device } from './api';
+import { fetchPlugLabels, type Device } from './api';
+import { learnFromPlugs } from './plug-learning';
 import { keepAnalyses, storedAnalyses } from './nilm-days';
 import { loadPlugTraces } from './plug-traces';
 import { loadDaySeconds } from './seconds-cache';
@@ -123,10 +126,19 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
   }
   const owners = withPlugged(plugOwners(plugDays), input.devices);
   const assigned = assignedPlugs(input.devices);
+  // What the user said was on the plugs names the cycles they saw, and teaches
+  // the appliances (plug-lessons.ts).
+  const labels = await saidOnPlugs(input, wanted);
   const named = plugDays.map((day) => ({
     ...day,
-    names: renameByPlugs(day, owners, input.appliances, assigned),
+    names: nameByPlugLabels(
+      day,
+      renameByPlugs(day, owners, input.appliances, assigned),
+      labels,
+      input.appliances,
+    ),
   }));
+  learnFromPlugs(plugLessons(plugDays, labels, input.appliances));
 
   const days: RecentDay[] = analyses.map((analysis, index) => {
     const tariff = input.tariffs ? tariffOn(input.tariffs, analysis.day) : null;
@@ -146,6 +158,16 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
     analyses: analyses.filter((analysis) => counted(analysis.day)),
     tallies: tallyByLabel(named.filter((_, index) => counted(analyses[index]!.day))),
   };
+}
+
+/** What was said on the plugs over the days (at most RECENT_DAYS, within the API's 31). */
+async function saidOnPlugs(input: RecentInput, days: readonly LocalDate[]): Promise<PlugLabel[]> {
+  if (input.plugs.length === 0 || days.length === 0) return [];
+  const outcome = await fetchPlugLabels(
+    startOfLisbonDay(days.at(-1) as LocalDate),
+    startOfLisbonDay(input.today),
+  );
+  return outcome.ok ? outcome.labels : [];
 }
 
 /** Null when a day could not be read. */

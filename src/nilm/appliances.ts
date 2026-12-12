@@ -224,6 +224,29 @@ export function separateDurations(
 }
 
 /** Whether a cycle fits an appliance: the power, the shape and the durations it allows. */
+/**
+ * The other appliances a cycle fits as well as the one it was named after
+ * (their names, once each, by how close they are): a toaster and a microwave
+ * of 1.5 kW for two minutes look alike from the house's meter. Empty when only
+ * its own fits.
+ */
+export function alsoFits(
+  cycle: Cycle,
+  named: Pick<Appliance, 'label'>,
+  appliances: readonly Appliance[],
+): string[] {
+  const seen = new Map<string, { label: string; gap: number }>();
+  for (const appliance of appliances) {
+    if (sameLabel(appliance.label, named.label)) continue;
+    const gap = distance(cycle, appliance);
+    if (gap === null) continue;
+    const key = appliance.label.trim().toLocaleLowerCase('pt');
+    const before = seen.get(key);
+    if (!before || gap < before.gap) seen.set(key, { label: appliance.label, gap });
+  }
+  return [...seen.values()].sort((a, b) => a.gap - b.gap).map((item) => item.label);
+}
+
 export function fitsAppliance(cycle: Cycle, appliance: ApplianceDescriptor): boolean {
   return distance(cycle, appliance) !== null;
 }

@@ -18,6 +18,7 @@ import {
   formatLisbonTime,
   formatLocalDate,
   lisbonToday,
+  startOfLisbonDay,
   type LocalDate,
 } from '../lib/time';
 import { formatKwh, formatPower } from '../lib/units';
@@ -43,7 +44,7 @@ import {
 import type { Fridge } from '../nilm/fridge';
 import { decodeSecondsRecords } from '../nilm/series';
 import { buildGroup, splitByAppliance, type CycleGroup } from '../nilm/summary';
-import { classify, type Appliance } from '../nilm/appliances';
+import { alsoFits, classify, type Appliance } from '../nilm/appliances';
 import { groupLoadKind } from '../nilm/load-kind';
 import { addAppliance, forgetAppliance, narrowAppliance, useAppliances } from './appliances-store';
 import { nameKey } from '../domain/equipment';
@@ -67,6 +68,10 @@ import {
   type PlugTrace,
 } from '../nilm/plug-check';
 import { loadPlugTraces, plugMeters } from './plug-traces';
+import { learnFromPlugs } from './plug-learning';
+import { fetchPlugLabels } from './api';
+import { nameByPlugLabels, plugLessons } from '../nilm/plug-lessons';
+import type { PlugLabel } from '../domain/plug-labels';
 import { failureText, useSession } from './session';
 
 const texts = t.dayEvents;
@@ -139,6 +144,12 @@ function PlugLine({ tally, by }: { tally: PlugTally; by: string }) {
       )}
     </>
   );
+}
+
+/** Other appliances the house's meter cannot tell this one from (alsoFits). */
+function AlsoFits({ others }: { others: readonly string[] }) {
+  if (others.length === 0) return null;
+  return <p className="hint">{texts.alsoFits(others.join(' ou '))}</p>;
 }
 
 /** " · ✓ Cozinha" after a cycle a plug saw start. */
@@ -465,6 +476,23 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
     };
   }, [me.householdId, meter, plugKey, devices, day]);
 
+  // What was said on the plugs that day (src/domain/plug-labels.ts).
+  const [plugLabels, setPlugLabels] = useState<{ day: LocalDate; labels: PlugLabel[] } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (plugKey === '') return;
+    let current = true;
+    void fetchPlugLabels(startOfLisbonDay(day), startOfLisbonDay(addDays(day, 1))).then(
+      (outcome) => {
+        if (current && outcome.ok) setPlugLabels({ day, labels: outcome.labels });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [plugKey, day]);
+
   const check = useMemo<DayCheck | null>(
     () =>
       result && traces && traces.day === result.day && traces.traces.length > 0
@@ -492,18 +520,37 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
       names: classify(result.cycles, appliances),
       byCycle: check.byCycle,
     };
+    // What the user said was on the plugs wins (plug-lessons.ts).
+    const said = plugLabels?.day === result.day ? plugLabels.labels : [];
     return nameDay(
       result,
       appliances,
       tariff,
-      renameByPlugs(
+      nameByPlugLabels(
         day,
-        withPlugged(plugOwners([day]), devices),
+        renameByPlugs(
+          day,
+          withPlugged(plugOwners([day]), devices),
+          appliances,
+          assignedPlugs(devices),
+        ),
+        said,
         appliances,
-        assignedPlugs(devices),
       ),
     );
-  }, [result, appliances, tariff, check, devices]);
+  }, [result, appliances, tariff, check, devices, plugLabels]);
+
+  // The cycles the plugs saw under a name teach that appliance.
+  useEffect(() => {
+    if (!result || !appliances || !check || plugLabels?.day !== result.day) return;
+    learnFromPlugs(
+      plugLessons(
+        [{ cycles: result.cycles, byCycle: check.byCycle }],
+        plugLabels.labels,
+        appliances,
+      ),
+    );
+  }, [result, appliances, check, plugLabels]);
 
   // Each named appliance's cycles, as the plugs saw them.
   const namedTallies = useMemo(() => {
@@ -662,6 +709,9 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                         )}`}
                     </p>
                     {tally && <PlugLine tally={tally} by={plugBy(tally)} />}
+                    {appliance && appliances && !(tally && tally.confirmed > 0) && (
+                      <AlsoFits others={alsoFits(group.cycles[0]!, appliance, appliances)} />
+                    )}
                     {uses.map((use) => (
                       <p key={use.start} className="hint programme-line">
                         {group.count > 1 && `${formatLisbonTime(use.start)}: `}

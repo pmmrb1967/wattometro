@@ -10,7 +10,10 @@ import { labelOfUse, pluggedAt, type PlugLabel } from '../domain/plug-labels';
 import { t } from '../i18n/pt-PT';
 import { formatDuration, formatLisbonTime, lisbonDate } from '../lib/time';
 import { formatPower } from '../lib/units';
-import { plugUses, type PlugUse } from '../nilm/plug-check';
+import { applianceCostCents } from '../domain/appliance-cost';
+import type { Tariff } from '../domain/tariff';
+import { formatCents } from '../lib/money';
+import { plugUses, quartersOfUse, type PlugTrace, type PlugUse } from '../nilm/plug-check';
 import { nameUse, setPlugged, type Device } from './api';
 import { loadPlugTraces } from './plug-traces';
 
@@ -92,22 +95,26 @@ function NameForm({
 /** One use of the plug today, named or with "O que era?". */
 function UseLine({
   use,
+  costCents,
   named,
   names,
   onName,
 }: {
   use: PlugUse;
+  /** What it cost (appliance-cost.ts); null without a tariff. */
+  costCents: number | null;
   named: PlugLabel | null;
   names: readonly string[];
   onName: (name: string) => Promise<boolean>;
 }) {
   const texts = t.now.plugs;
   const [editing, setEditing] = useState(false);
-  const what = texts.use(
-    formatLisbonTime(use.start),
-    formatDuration(use.end - use.start),
-    formatPower(use.powerW),
-  );
+  const what =
+    texts.use(
+      formatLisbonTime(use.start),
+      formatDuration(use.end - use.start),
+      formatPower(use.powerW),
+    ) + (costCents === null ? '' : ` · ${formatCents(costCents)}`);
   if (editing) {
     return (
       <li>
@@ -150,6 +157,8 @@ export function PlugToday({
   names,
   energyWh,
   now,
+  house,
+  tariff,
   onChanged,
 }: {
   householdId: string;
@@ -162,11 +171,14 @@ export function PlugToday({
   /** Its energy today: the uses are worked out again when it changes. */
   energyWh: number;
   now: number;
+  /** The house's quarter hours today, to price each use against; null without a Shelly there. */
+  house: readonly { ts: number; energyWh: number }[] | null;
+  tariff: Tariff | null | undefined;
   onChanged: () => void;
 }) {
   const texts = t.now.plugs;
   const [editing, setEditing] = useState(false);
-  const [uses, setUses] = useState<PlugUse[]>([]);
+  const [trace, setTrace] = useState<PlugTrace | null>(null);
   const day = lisbonDate(now);
   const deviceId = device?.id;
   const fixed = device?.applianceLabels != null;
@@ -175,7 +187,7 @@ export function PlugToday({
     if (!deviceId || fixed) return;
     let live = true;
     void loadPlugTraces(householdId, [`${deviceId}:0`], devices, day).then((traces) => {
-      if (live) setUses(traces[0] ? plugUses(traces[0]) : []);
+      if (live) setTrace(traces[0] ?? null);
     });
     return () => {
       live = false;
@@ -185,6 +197,12 @@ export function PlugToday({
   }, [householdId, deviceId, fixed, day, energyWh]);
 
   if (!device || fixed) return null;
+  const uses = trace ? plugUses(trace) : [];
+  const costOf = (use: PlugUse) => {
+    if (!trace || !tariff) return null;
+    const quarters = quartersOfUse(trace, use);
+    return applianceCostCents(quarters, house ?? quarters, tariff);
+  };
   // Agora's `now` is its last refresh: what was said since then counts already.
   const said = labels.filter((label) => label.deviceId === device.id).map((label) => label.start);
   const plugged = pluggedAt(labels, device.id, Math.max(now, ...said));
@@ -229,6 +247,7 @@ export function PlugToday({
               <UseLine
                 key={use.start}
                 use={use}
+                costCents={costOf(use)}
                 named={labelOfUse(labels, device.id, use)}
                 names={names}
                 onName={async (name) => {

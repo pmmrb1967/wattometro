@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
 import {
+  alsoFits,
   applianceTotals,
   classify,
   confusable,
@@ -395,5 +396,23 @@ describe('separateDurations', () => {
       minS: 10,
       maxS: 100,
     });
+  });
+});
+
+describe('alsoFits', () => {
+  // 12/12/2026: a toaster of 1.5 kW for 1 min 36 s, as the microwave is.
+  const [toast] = cyclesOf([...flat(30, 100), ...flat(96, 1600), ...flat(30, 100)]);
+  const micro = appliance('m', 'Microondas', 1545);
+  const toaster = appliance('t', 'Tostadeira', 1510);
+  const kettle = appliance('k', 'Chaleira', 1398);
+
+  it('names the other appliances the cycle fits, the closest first, once each', () => {
+    const second = appliance('m2', 'microondas', 1629);
+    expect(alsoFits(toast!, toaster, [toaster, micro, second, kettle])).toEqual(['Microondas']);
+    expect(alsoFits(toast!, micro, [toaster, micro, kettle])).toEqual(['Tostadeira']);
+  });
+
+  it('is empty when only its own fits', () => {
+    expect(alsoFits(toast!, toaster, [toaster, kettle])).toEqual([]);
   });
 });

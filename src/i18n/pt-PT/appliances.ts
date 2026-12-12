@@ -76,6 +76,8 @@ export const appliancesTexts = {
       `${minutes} minutos com valores ao segundo: ${events} mudanças de potência, ${cycles} ciclos de ligar e desligar.`,
     plugBy: (name: string, circuit: boolean) =>
       circuit ? `pelo circuito ${name}` : `pela tomada ${name}`,
+    alsoFits: (labels: string) =>
+      `Pelo quadro, pode ser também ${labels}: têm uma potência e uma duração parecidas. Uma tomada com o aparelho dito tira a dúvida.`,
     plugConfirmed: (by: string, confirmed: number, judged: number, power: string) =>
       judged === 1
         ? `✓ Confirmado ${by}, que mediu ${power}.`

@@ -15,6 +15,7 @@ import {
   renameByPlugs,
   withPlugged,
   assignedPlugs,
+  quartersOfUse,
   tallyCycles,
   type CycleCheck,
   type PlugTrace,
@@ -493,5 +494,28 @@ describe('a name the user gave a plug belongs to that plug', () => {
       renameByPlugs(dayWith(byKitchen, micro), owners, [heater, micro], assigned).get(toast.start)
         ?.label,
     ).toBe('Microondas');
+  });
+});
+
+describe('quartersOfUse', () => {
+  it("adds a use's energy up by quarter hour, from the plug's trace", () => {
+    // START is a whole minute; the quarter boundary falls after 15 - (START % 900) / 60 minutes.
+    const quarter = START - (START % 900);
+    const beforeNext = (quarter + 900 - START) / 60;
+    const trace = minutes(Array<number>(beforeNext + 2).fill(1200));
+    const use = { start: START, end: START + (beforeNext + 2) * 60 };
+    expect(quartersOfUse(trace, use)).toEqual([
+      { ts: quarter, energyWh: 20 * beforeNext },
+      { ts: quarter + 900, energyWh: 40 },
+    ]);
+  });
+
+  it('skips what is missing', () => {
+    const trace = seconds([[60, 3600]]);
+    const withGap = {
+      ...trace,
+      power: Int32Array.from([...trace.power].map((w, i) => (i < 30 ? MISSING : w))),
+    };
+    expect(quartersOfUse(withGap, { start: START, end: START + 60 })[0]!.energyWh).toBe(30);
   });
 });

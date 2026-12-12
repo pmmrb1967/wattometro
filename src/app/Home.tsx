@@ -479,6 +479,8 @@ function PlugsCard({
                   names={names}
                   energyWh={today.energyWh}
                   now={now}
+                  house={house}
+                  tariff={tariff}
                   onChanged={plugLabels.reload}
                 />
               )}

@@ -173,6 +173,33 @@ export function plugUses(trace: PlugTrace): PlugUse[] {
   return uses;
 }
 
+/** A quarter hour, s. */
+const QUARTER_S = 900;
+
+/**
+ * A use's energy by quarter hour (Wh, start of each quarter), from the
+ * plug's own trace: what it cost, priced by period (appliance-cost.ts).
+ * Watt-seconds summed whole, each quarter rounded once.
+ */
+export function quartersOfUse(
+  trace: PlugTrace,
+  use: Pick<PlugUse, 'start' | 'end'>,
+): { ts: EpochSeconds; energyWh: number }[] {
+  const wattSeconds = new Map<number, number>();
+  const first = Math.max(0, Math.floor((use.start - trace.start) / trace.stepS));
+  const last = Math.min(trace.power.length, Math.ceil((use.end - trace.start) / trace.stepS));
+  for (let slot = first; slot < last; slot++) {
+    const watts = trace.power[slot] as number;
+    if (watts === MISSING || watts <= 0) continue;
+    const at = trace.start + slot * trace.stepS;
+    const quarter = at - (at % QUARTER_S);
+    wattSeconds.set(quarter, (wattSeconds.get(quarter) ?? 0) + watts * trace.stepS);
+  }
+  return [...wattSeconds.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([ts, ws]) => ({ ts, energyWh: Math.round(ws / 3600) }));
+}
+
 export interface DayCheck {
   /** By cycle start, for the cycles of the day. */
   byCycle: Map<EpochSeconds, CycleCheck>;
