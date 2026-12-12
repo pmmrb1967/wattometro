@@ -133,7 +133,15 @@ export class Probe {
     const now = Date.now();
     // One plug: a new connection replaces an old one left half-open.
     for (const old of this.state.getWebSockets()) {
-      this.flush(old as HibernatableWebSocket);
+      const live = this.flush(old as HibernatableWebSocket, now);
+      // The plug opened a new socket without closing this one (Wi-Fi drop, its restart).
+      const age = Math.round((now - live.connectedAt) / 1000);
+      this.sql.exec(
+        'INSERT INTO connections (ts, event, detail) VALUES (?, ?, ?)',
+        now,
+        'replaced',
+        `open ${age} s, last message in minute ${new Date(live.minute * MINUTE).toISOString()}`,
+      );
       old.close(1000, 'replaced');
     }
     const pair = new WebSocketPair();
