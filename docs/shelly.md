@@ -181,6 +181,17 @@ Desde o `plug-0.2.0` (decidido pelo utilizador a 2026-12-08). A app não chega �
 - **Demora:** a ordem chega com o envio seguinte da tomada, até ~1 min (até ~5 min numa tomada parada, desde o `plug-0.3.0`); o corte automático, até ~2 min depois do pico (o minuto do quadro fecha e chega; depois a tomada envia o seu). Pela curva do contador (`docs/contracted-power.md`), em 6,9 kVA a 1,5 × corta ao fim de ~167 s e a 2 × ao fim de ~62 s: chega para excessos moderados, não para um muito grande. Escolhido pelo utilizador a 2026-12-08 (opção a); o corte local pelo Shelly do quadro, sem internet, fica para uma fase seguinte (precisa de IP fixo nas tomadas e de memória no script do EM).
 - Por confirmar: ☐ o estado do relé depois de a tomada reiniciar (falha de luz; a do aquecedor tem `initial_state: "off"`, lido a 2026-12-12, por confirmar na prática); ☐ a primeira ordem real em casa.
 
+#### Canal rápido (WebSocket)
+
+Decidido a 2026-12-13, depois do teste abaixo: cada tomada mantém aberto o seu **WebSocket de saída** (`Ws`, sem mudar o script) para `wss://app.wattometro.workers.dev/v1/plugs/link?token=…`. O pedido passa pelo Worker `app` até ao `api` (como o resto de `/v1`; confirmado com os dois Workers locais) e fica num **Durable Object por casa** (`server/src/plug-link/durable.ts`, classe `PlugLinks`, SQLite sem nada guardado), com a API de hibernação: sem duração paga enquanto espera.
+
+- **Código próprio:** a tomada só consegue mandar o código no endereço (o firmware não manda cabeçalhos), por isso não é o do envio dos minutos: `POST /v1/devices/:id/link-token` gera um, mostrado uma vez, e guarda só o SHA-256 (`devices.link_token_hash`, migração 0041). Perdido, não mostra nem altera medições. Os Workers não têm registos ativos (`observability`), por isso o endereço não fica guardado.
+- **Ordens:** `POST /v1/devices/:id/switch` grava a ordem como antes e manda `Switch.Set` pelo canal; com a resposta da tomada (até 3 s, `LINK_TIMEOUT_MS`) marca-a cumprida (como o `k` do script, para não voltar no envio seguinte nem desfazer um botão) e responde 200 `{done: true}`; sem canal, 202 e segue com o minuto, como antes. O corte automático (`shed.ts`) também tenta o canal. Medido localmente: 224 ms do pedido à resposta.
+- **Relé:** quando a tomada diz que o relé mudou (botão, ou uma ordem), o objeto escreve `devices.relay_on` no D1. As medições que a tomada manda pelo canal são lidas e deitadas fora: os minutos continuam a ir por `/v1/ingest`.
+- **Custo** (pelo teste): ~154 pedidos contados por dia e por tomada, ~0,2 GB-s; a ligação cai ~6 vezes por dia e volta em 6–30 s.
+- Atrás de uma interface (`plug-link/link.ts`): fora da Cloudflare seria um servidor WebSocket normal. Sem o objeto (testes, modo local, demonstração), tudo segue com o minuto.
+- Por fazer: o código em Definições › Dispositivos e a resposta imediata em Agora (passo 3); configurar as duas tomadas (passo 5); desmontar o `ws-probe` (passo 6).
+
 ### Teste do WebSocket de saída
 
 Em teste desde 2026-12-12 (pedido pelo utilizador): saber se o **WebSocket de saída** dos Shelly (`Ws`) permite ligar e desligar uma tomada em ~1 s, em vez de esperar pelo envio seguinte (até 1–5 min). A tomada abre a ligação para o servidor (sem problemas com o router) e o servidor chama `Switch.Set` por ela, sem passar pelo script.

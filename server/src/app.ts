@@ -29,6 +29,7 @@ import { householdRoutes } from './routes/household';
 import { devicesRoutes } from './routes/devices';
 import { plugLabelsRoutes } from './routes/plug-labels';
 import { plugWiringRoutes } from './routes/plug-wiring';
+import { plugLinkRoutes } from './routes/plug-link';
 import { nowRoutes } from './routes/now';
 import { tariffsRoutes } from './routes/tariffs';
 import { qualityRoutes } from './routes/quality';
@@ -81,6 +82,7 @@ export function createApp(config: AppConfig): Hono<AppEnv> {
   devicesRoutes(app, context);
   plugLabelsRoutes(app, context);
   plugWiringRoutes(app, context);
+  plugLinkRoutes(app, context);
   nowRoutes(app, context);
   tariffsRoutes(app, context);
   qualityRoutes(app, context);

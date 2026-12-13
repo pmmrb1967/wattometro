@@ -44,6 +44,7 @@ import { LEFT_ON_MAX_MIN, LEFT_ON_MIN_MIN } from '../../../src/domain/plug-left-
 import { missingMinutes } from '../repo/readings';
 import { listCommands, orderSwitch, type SwitchCommand } from '../repo/switches';
 import { shedAfterIngest } from '../shed';
+import { switchNow } from '../plug-link/switch-now';
 import { epoch, type AppEnv, type RouteContext } from './context';
 
 export const MAX_DEVICE_NAME = 60;
@@ -136,18 +137,26 @@ export function devicesRoutes(
     });
   });
 
-  // A plug's or circuit's relay, ordered by the user: it reaches the plug with its next minute.
+  // A plug's or circuit's relay, ordered by the user: at once over its fast channel (200
+  // {done: true}), or with its next minute (202).
   app.post('/v1/devices/:id/switch', requireUser, async (c) => {
     const parsed = await body(c, SwitchBody);
     if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+    const householdId = c.get('user').householdId;
+    const deviceId = c.req.param('id');
+    const at = now();
     const ordered = await orderSwitch(
       config.sql,
-      c.get('user').householdId,
-      c.req.param('id'),
+      householdId,
+      deviceId,
       { turnOn: parsed.data.on, source: 'user' },
-      now(),
+      at,
     );
     if (!ordered) return c.json({ error: 'not_found' }, 404);
+    const order = { id: ordered.id, turnOn: parsed.data.on };
+    if (await switchNow(config.sql, config.plugLink, householdId, deviceId, order, at)) {
+      return c.json({ done: true }, 200);
+    }
     return c.body(null, 202);
   });
 
@@ -228,7 +237,20 @@ export function devicesRoutes(
     if (outcome.ok) {
       const { stored, duplicates, rejected, latest, command } = outcome;
       // The house's minute may switch sheddable plugs off or back on (shed.ts).
-      if (latest) await shedAfterIngest(config.sql, device, latest, at);
+      if (latest) {
+        const orders = await shedAfterIngest(config.sql, device, latest, at);
+        // At once where the plug has its channel; else with its next minute.
+        for (const order of orders) {
+          await switchNow(
+            config.sql,
+            config.plugLink,
+            device.householdId,
+            order.deviceId,
+            order,
+            at,
+          );
+        }
+      }
       // The server's clock: the script corrects its own when it is off (shelly/wattometro.js).
       return c.json({
         stored,

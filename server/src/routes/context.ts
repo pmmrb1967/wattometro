@@ -3,6 +3,7 @@
  * What the route modules share: the configuration, the signed-in user, the
  * checks every write goes through, and the limits more than one area uses.
  */
+import type { PlugLink } from '../plug-link/link';
 import { type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
@@ -46,6 +47,8 @@ export interface AppConfig {
   google?: GoogleApp;
   /** For tests: how Google's token endpoint is called. */
   googleFetch?: typeof fetch;
+  /** The plugs' fast channel (plug-link/); without it orders go with the plug's next minute. */
+  plugLink?: PlugLink;
 }
 
 export const DEFAULT_DATABASE_LIMIT_BYTES = 500 * 1000 * 1000;

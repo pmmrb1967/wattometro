@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Worker environment (server/wrangler.toml). Limits are variables there. */
+import type { DurableObjectNamespace } from './plug-link/durable';
 import type { WorkersAi } from './ai-free';
 import type { D1Like } from './db';
 import type { GoogleApp } from './google-token';
@@ -7,6 +8,8 @@ import type { VapidKeys } from './webpush';
 
 export interface Env {
   DB: D1Like;
+  /** The plugs' fast channel (plug-link/durable.ts); absent in `wrangler dev` without it. */
+  PLUG_LINKS?: DurableObjectNamespace;
   /** Workers AI (wrangler.toml, [ai]): the free AI (ai-free.ts). */
   AI?: WorkersAi;
   /** Secret (wrangler secret put SESSION_SECRET): at least 32 random characters. */

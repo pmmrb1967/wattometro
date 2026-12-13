@@ -98,22 +98,22 @@ async function contractedVa(sql: Sql, householdId: string, now: number): Promise
 /**
  * After a house's Shelly sent its minutes: `latest` is its newest minute
  * stored now (start and peak). Nothing is read when the household has no
- * sheddable plug.
+ * sheddable plug. Returns the orders made, for the fast channel (plug-link/).
  */
 export async function shedAfterIngest(
   sql: Sql,
   device: Device,
   latest: { ts: number; channel: number; peakVa: number },
   now: number,
-): Promise<void> {
-  if (device.role !== 'house' || latest.ts < now - RECENT_SECONDS) return;
+): Promise<{ deviceId: string; id: number; turnOn: boolean }[]> {
+  if (device.role !== 'house' || latest.ts < now - RECENT_SECONDS) return [];
   const plugs = await sheddablePlugs(sql, device.householdId);
-  if (plugs.length === 0) return;
+  if (plugs.length === 0) return [];
   const cut = plugs.some(cutByApp);
   const contracted = await contractedVa(sql, device.householdId, now);
-  if (contracted === null) return;
+  if (contracted === null) return [];
   const limitVa = Math.floor(contracted * SHED_FACTOR);
-  if (latest.peakVa <= limitVa && !cut) return;
+  if (latest.peakVa <= limitVa && !cut) return [];
   const recent =
     latest.peakVa > limitVa
       ? null
@@ -125,16 +125,26 @@ export async function shedAfterIngest(
           now - RECOVER_WINDOW_SECONDS,
         );
   const decision = decideShed(latest.peakVa, recent, limitVa, plugs, now);
+  const orders: { deviceId: string; id: number; turnOn: boolean }[] = [];
   for (const { id, powerW } of decision.off) {
-    await orderSwitch(
+    const ordered = await orderSwitch(
       sql,
       device.householdId,
       id,
       { turnOn: false, source: 'auto', peakVa: latest.peakVa, shedW: powerW },
       now,
     );
+    if (ordered) orders.push({ deviceId: id, id: ordered.id, turnOn: false });
   }
   if (decision.on) {
-    await orderSwitch(sql, device.householdId, decision.on, { turnOn: true, source: 'auto' }, now);
+    const ordered = await orderSwitch(
+      sql,
+      device.householdId,
+      decision.on,
+      { turnOn: true, source: 'auto' },
+      now,
+    );
+    if (ordered) orders.push({ deviceId: decision.on, id: ordered.id, turnOn: true });
   }
+  return orders;
 }

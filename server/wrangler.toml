@@ -50,6 +50,17 @@ GOOGLE_CLIENT_ID = "136530327915-jk09trobrcu81deuivb9pa78ojfvp17e.apps.googleuse
 [ai]
 binding = "AI"
 
+# The plugs' fast channel (docs/shelly.md, "Ligar e desligar"): one Durable Object per
+# household holds its plugs' WebSockets (src/plug-link/durable.ts). SQLite class: the only
+# kind on the free plan (it stores nothing).
+[[durable_objects.bindings]]
+name = "PLUG_LINKS"
+class_name = "PlugLinks"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PlugLinks"]
+
 # Rollups (minutes → 15 min → day), retention and database size: server/src/rollups.ts.
 [triggers]
 crons = ["*/5 * * * *"]

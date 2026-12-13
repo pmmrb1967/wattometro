@@ -298,6 +298,43 @@ export async function updateDevice(
   }
 }
 
+/**
+ * A new token for the plug's fast channel (migration 0041), replacing the
+ * old one; false when the device is not a plug or circuit of the household.
+ */
+export async function setLinkToken(
+  sql: Sql,
+  householdId: string,
+  deviceId: string,
+  tokenHash: string,
+): Promise<boolean> {
+  const [changed] = await sql.batch([
+    {
+      query: `UPDATE devices SET link_token_hash = ?
+       WHERE id = ? AND household_id = ? AND revoked_at IS NULL AND role != 'house'`,
+      params: [tokenHash, deviceId, householdId],
+    },
+  ]);
+  return (changed ?? 0) > 0;
+}
+
+/** The plug a fast-channel token belongs to (active, not the house's), or null. */
+export async function findLinkDevice(
+  sql: Sql,
+  tokenHash: string,
+): Promise<{ id: string; householdId: string } | null> {
+  return sql.first<{ id: string; householdId: string }>(
+    `SELECT id, household_id AS householdId FROM devices
+     WHERE link_token_hash = ? AND revoked_at IS NULL AND role != 'house'`,
+    tokenHash,
+  );
+}
+
+/** The relay as the plug just said over its fast channel (a button, or an order applied). */
+export async function setRelayOn(sql: Sql, deviceId: string, on: boolean): Promise<void> {
+  await sql.run('UPDATE devices SET relay_on = ? WHERE id = ?', Number(on), deviceId);
+}
+
 /** The plug's current use, as the Cron follows it (server/src/plug-left-on.ts). */
 export async function setPlugLeftOn(sql: Sql, deviceId: string, state: LeftOnState): Promise<void> {
   await sql.run(

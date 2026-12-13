@@ -16,6 +16,10 @@ import { listHouseholdIds } from './repo/households';
 import { addUsage, utcDay } from './repo/usage';
 import { syncOmie } from './omie';
 import { runMaintenance } from './rollups';
+import { durablePlugLink } from './plug-link/durable';
+
+// The Durable Object class the runtime instantiates (server/wrangler.toml).
+export { PlugLinks } from './plug-link/durable';
 
 interface ScheduledEventLike {
   scheduledTime: number;
@@ -55,6 +59,7 @@ export default {
       ...(limitMb !== undefined ? { databaseLimitBytes: limitMb * 1000 * 1000 } : {}),
       ...(rowsReadLimit !== undefined ? { rowsReadLimit } : {}),
       adminEmails: adminEmails(env),
+      ...(env.PLUG_LINKS ? { plugLink: durablePlugLink(env.PLUG_LINKS) } : {}),
     });
     const response = await app.fetch(request);
     ctx.waitUntil(countRowsRead(sql));
