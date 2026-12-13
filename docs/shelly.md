@@ -216,7 +216,8 @@ Registo:
 - Conclusão parcial: o custo é desprezável e a tomada volta sozinha; mas cai ~6 vezes por dia, por isso uma ordem pode encontrar o canal em baixo durante ~30 s e o envio do minuto tem de continuar como recurso (como planeado). Nada importante pode viver só no anexo do socket ou na memória do Durable Object.
 - ☑ 2026-12-13 19:15 UTC, painel da Cloudflare (24 h): Worker `ws-probe` com 7 invocações (as ligações) e 1 ms de CPU; o Durable Object com 3 078 pedidos (as mensagens, antes da conta de 20 para 1: ~154 contados), 6 erros (as 6 quedas, 0,2 %), 0,47 ms de tempo médio por pedido (P99 2,3 ms) e 1,57 MB de memória. Com a hibernação só se paga o tempo ativo: ~3 078 × 0,47 ms × 128 MB ≈ 0,2 GB-s por dia, dos 13 000 gratuitos.
 - ☑ 2026-12-13 19:18 UTC, falha de luz (o utilizador tirou e voltou a pôr a tomada do aquecedor): arrancou às 19:18:49 e o WebSocket voltou **6 s depois** (19:18:55), substituindo a ligação antiga, que o Durable Object ainda tinha por aberta (registada como `replaced`, e logo a seguir o `close 1006`). **O relé ficou desligado** (`output: false`, `source: "init"`), como manda o `initial_state: "off"`: depois de uma falta de luz o aquecedor fica desligado até alguém o ligar.
-- ☐ Botão da tomada (carregado pelo utilizador).
+- ☑ 2026-12-13 19:21 UTC, botão da tomada (carregado pelo utilizador para voltar a ligar o aquecedor): o relé ligou (`output: true`, `source: "button"`) e o canal recebeu logo a mudança (`switch:0.output` e `switch:0.source` num `NotifyStatus`). O servidor pode saber de imediato que alguém mexeu à mão na tomada.
+- Conclusão do teste: todos os critérios cumpridos (autenticação no URL, ~0,15 % dos pedidos e duração desprezável, ordem em ~65 ms, volta em 6–30 s, memória da tomada estável, botão visto). Falta decidir se se passa à versão a sério (Fase 4).
 
 ### Aparelho da tomada
 
