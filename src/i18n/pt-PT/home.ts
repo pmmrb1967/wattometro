@@ -43,8 +43,8 @@ export const homeTexts = {
       turnOff: 'Desligar',
       turnOnLabel: (name: string) => `Ligar ${name}`,
       turnOffLabel: (name: string) => `Desligar ${name}`,
-      keepOnConfirm: (name: string, note: string | null) =>
-        `${name} tem ligado ${note ? `"${note}"` : 'um aparelho'}, que não deve ser interrompido. Desligar mesmo assim?`,
+      keepOnConfirm: (name: string, note: string | null, power: string) =>
+        `${name} está marcada para não ser interrompida${note ? ` (${note})` : ''} e está a gastar ${power} agora. Desligar mesmo assim?`,
       shedAt: (time: string) => `Desligada pela app às ${time}, perto do corte`,
       pendingNote:
         'A ordem chega à tomada com o envio seguinte: até cerca de 1 minuto se estiver a gastar, até 5 minutos se estiver parada (sem nada ligado, junta os minutos num só envio).',

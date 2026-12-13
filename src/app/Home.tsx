@@ -16,7 +16,7 @@ import { formatCents } from '../lib/money';
 import { formatLisbonTime, lisbonDate, lisbonDayLength, startOfLisbonDay } from '../lib/time';
 import { formatKwh, formatPower, formatVolts } from '../lib/units';
 import { fetchNow, type Device, type Meter, type Now } from './api';
-import { pendingOrder, usePlugSwitches } from './plug-switch';
+import { askBeforeOff, pendingOrder, usePlugSwitches } from './plug-switch';
 import { PlugToday } from './PlugToday';
 import { usePlugLabels } from './plug-labels';
 import { useAppliances } from './appliances-store';
@@ -300,7 +300,7 @@ function MeterIcon({ role }: { role: Meter['role'] }) {
  * A plug's relay: its state, "A desligar…" until the plug applied the order,
  * and the button (docs/shelly.md, "Ligar e desligar"). Only for scripts that
  * say their relay's state (plug-0.2.0). Switching off an appliance that must
- * not be interrupted asks first.
+ * not be interrupted asks first, while it draws power (askBeforeOff).
  */
 function PlugSwitch({
   device,
@@ -321,8 +321,9 @@ function PlugSwitch({
       : null;
 
   async function toggle(target: Device) {
-    if (on && target.keepOn) {
-      if (!window.confirm(texts.keepOnConfirm(target.name, target.keepOnNote))) return;
+    if (on && askBeforeOff(target)) {
+      const power = formatPower(target.lastPowerW ?? 0);
+      if (!window.confirm(texts.keepOnConfirm(target.name, target.keepOnNote, power))) return;
     }
     setBusy(true);
     setFailed(false);

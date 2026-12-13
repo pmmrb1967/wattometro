@@ -6,10 +6,19 @@
  * otherwise; and the user's orders (POST /v1/devices/:id/switch).
  */
 import { useCallback, useEffect, useState } from 'react';
+import { PLUG_ON_W } from '../nilm/plug-check';
 import { dismissPlugOther, fetchDevices, switchDevice, type Device, type Failure } from './api';
 
 export const POLL_MS = 60_000;
 export const POLL_PENDING_MS = 15_000;
+
+/**
+ * Switching off a plug marked "not to interrupt" asks first, but only while
+ * something on it draws power (its last minute at PLUG_ON_W or more): an
+ * empty plug is just switched.
+ */
+export const askBeforeOff = (device: Pick<Device, 'keepOn' | 'lastPowerW'>) =>
+  device.keepOn && (device.lastPowerW ?? 0) >= PLUG_ON_W;
 
 /** An order sent and not yet applied by the plug. */
 export const pendingOrder = (device: Device) =>
