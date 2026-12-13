@@ -22,7 +22,9 @@
  * - with the power alert: a plug the app switched off near the cut, or back
  *   on (shed.ts), once each order;
  * - plugAppliance: another appliance on a plug (plug-appliance.ts, checked
- *   before for every household), once each.
+ *   before for every household), once each;
+ * - plugLeftOn: a plug drawing power longer than the time chosen for it
+ *   (plug-left-on.ts, only while a device wants it), once each use.
  *
  * The decisions are pure (decideStale, decidePower, decideDatabase,
  * decideCheapHours, decideEredesImport, decideTariffReview, decideBudget,
@@ -30,6 +32,7 @@
  * condition that lasts is announced once, as alert_state remembers.
  */
 import trip from '../../src/data/power-trip.json';
+import { checkPlugsLeftOn } from './plug-left-on';
 import { isBackupLate } from '../../src/backup/format';
 import {
   nearTripEpisodes,
@@ -710,6 +713,11 @@ export async function checkAlerts(
   }
   const states = await alertStates(sql, householdId);
   const wants = (kind: AlertKind) => subscriptions.some((item) => item.alerts[kind]);
+  if (wants('plugLeftOn')) {
+    for (const message of await checkPlugsLeftOn(sql, householdId, now)) {
+      await deliver(sql, subscriptions, 'plugLeftOn', message, config, now);
+    }
+  }
   const decisions: [AlertKind, Decision][] = [];
   /** The power alerts: each device gets the message of its own choice. */
   const choiceDecisions: [AlertKind, ChoiceDecision, (item: Subscription) => number | null][] = [];

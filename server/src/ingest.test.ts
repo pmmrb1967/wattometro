@@ -142,6 +142,7 @@ describe('devices', () => {
           lastPowerW: null,
           applianceLabels: null,
           other: null,
+          leftOnAfterMin: null,
           command: null,
         },
       ],

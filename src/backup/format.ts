@@ -96,6 +96,8 @@ export const SECTIONS = {
     ['keep_on', 'int', 0],
     ['keep_on_note', 'text?', null],
     ['appliance_labels', 'text?', null],
+    // Added 2026-12-13 (migration 0039): when to tell it was left on. Not the use it follows.
+    ['left_on_after_min', 'int?', null],
   ],
   equipment: [
     ['id', 'text'],

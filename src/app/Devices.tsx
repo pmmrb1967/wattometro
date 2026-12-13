@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { t } from '../i18n/pt-PT';
 import { formatLisbonDateTime } from '../lib/time';
 import { DEVICE_ROLES, type DeviceRole } from '../domain/device-role';
+import { LEFT_ON_CHOICES_MIN } from '../domain/plug-left-on';
 import {
   createDevice,
   fetchDevices,
@@ -39,6 +40,14 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** "30 min", "2 h", "1 h 30 min". */
+function minutesText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
 function RoleSelect({ value }: { value?: DeviceRole }) {
   return (
     <label>
@@ -68,6 +77,8 @@ function readDevice(form: HTMLFormElement): DeviceChange {
   if (data.has('plugged')) {
     const labels = data.getAll('applianceLabel').map(String);
     change.applianceLabels = labels.length > 0 ? labels : null;
+    const after = Number(data.get('leftOnAfterMin'));
+    change.leftOnAfterMin = after > 0 ? after : null;
   }
   return change;
 }
@@ -104,6 +115,22 @@ function PluggedFields({ device, labels }: { device: Device; labels: readonly st
         ))
       )}
       <p className="hint">{texts.pluggedHint}</p>
+      <label>
+        {texts.leftOn}
+        <select name="leftOnAfterMin" defaultValue={String(device.leftOnAfterMin ?? 0)}>
+          <option value="0">{texts.leftOnNever}</option>
+          {LEFT_ON_CHOICES_MIN.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {texts.leftOnChoice(minutesText(minutes))}
+            </option>
+          ))}
+          {device.leftOnAfterMin !== null &&
+            !LEFT_ON_CHOICES_MIN.some((minutes) => minutes === device.leftOnAfterMin) && (
+              <option value={device.leftOnAfterMin}>{minutesText(device.leftOnAfterMin)}</option>
+            )}
+        </select>
+      </label>
+      <p className="hint">{texts.leftOnHint}</p>
     </fieldset>
   );
 }
@@ -217,6 +244,12 @@ function DeviceItem({
           <span className="hint">
             {' · '}
             {texts.pluggedShort(device.applianceLabels.join(', '))}
+          </span>
+        )}
+        {device.role !== 'house' && device.leftOnAfterMin !== null && (
+          <span className="hint">
+            {' · '}
+            {texts.leftOnShort(minutesText(device.leftOnAfterMin))}
           </span>
         )}
         <p className="hint">

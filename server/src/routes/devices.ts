@@ -5,7 +5,8 @@
  *   GET  /v1/devices           → {devices: DeviceView[]} (not revoked)
  *   POST /v1/devices           {name, role?} → 201 {device: DeviceView, token} (the token is never
  *                              shown again; role 'house' by default: src/domain/device-role.ts)
- *   PUT    /v1/devices/:id     {name, role?, canShed?, keepOn?, keepOnNote?, applianceLabels?} → 204,
+ *   PUT    /v1/devices/:id     {name, role?, canShed?, keepOn?, keepOnNote?, applianceLabels?,
+ *                              leftOnAfterMin?} → 204,
  *                              renamed, and what else is given changed (the token stays; keepOn
  *                              clears canShed; applianceLabels, null for several, forgets `other`)
  *   POST   /v1/devices/:id/other/dismiss → 204: the warning of another appliance on the plug
@@ -39,6 +40,7 @@ import {
   type Device,
 } from '../repo/devices';
 import { MAX_APPLIANCES } from '../repo/appliances';
+import { LEFT_ON_MAX_MIN, LEFT_ON_MIN_MIN } from '../../../src/domain/plug-left-on';
 import { missingMinutes } from '../repo/readings';
 import { listCommands, orderSwitch, type SwitchCommand } from '../repo/switches';
 import { shedAfterIngest } from '../shed';
@@ -70,6 +72,8 @@ const DeviceBody = z.object({
     .transform((labels) => (labels.length === 0 ? null : [...new Set(labels)]))
     .nullable()
     .optional(),
+  /** Tell when it has drawn power this long, min (src/domain/plug-left-on.ts); null: never. */
+  leftOnAfterMin: z.number().int().min(LEFT_ON_MIN_MIN).max(LEFT_ON_MAX_MIN).nullable().optional(),
 });
 
 const SwitchBody = z.object({ on: z.boolean() });
@@ -108,6 +112,7 @@ const deviceView = (device: Device, command?: SwitchCommand) => ({
   ...device.switching,
   applianceLabels: device.plugged.applianceLabels,
   other: device.plugged.other,
+  leftOnAfterMin: device.plugged.leftOnAfterMin,
   command: commandView(command),
 });
 

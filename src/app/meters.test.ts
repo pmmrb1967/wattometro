@@ -19,6 +19,7 @@ const device = (id: string, name: string, role: Device['role'] = 'house'): Devic
   lastPowerW: null,
   applianceLabels: null,
   other: null,
+  leftOnAfterMin: null,
   command: null,
 });
 

@@ -40,6 +40,7 @@ const ALL_ALERTS: PushAlerts = {
   backup: false,
   tierTrip: false,
   plugAppliance: false,
+  plugLeftOn: false,
 };
 const KINDS = [
   'stale',
@@ -53,6 +54,7 @@ const KINDS = [
   'unusualDay',
   'backup',
   'plugAppliance',
+  'plugLeftOn',
 ] as const;
 
 type View =

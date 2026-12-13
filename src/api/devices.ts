@@ -28,6 +28,8 @@ const Device = z.object({
   applianceLabels: z.array(z.string()).nullable().default(null),
   /** A use of another power the server found, until dismissed. */
   other: z.object({ since: z.number().int(), powerW: z.number().int() }).nullable().default(null),
+  /** Tell when it has drawn power this long, min (src/domain/plug-left-on.ts); null: never. */
+  leftOnAfterMin: z.number().int().nullable().default(null),
   /** The latest order for its relay; doneAt null while on its way. */
   command: z
     .object({
@@ -74,6 +76,7 @@ export interface DeviceChange {
   keepOnNote?: string | null;
   /** Empty or null: several appliances. */
   applianceLabels?: string[] | null;
+  leftOnAfterMin?: number | null;
 }
 
 /** Renames a device and sets what it measures and how the app may switch it. */

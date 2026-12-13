@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DeviceRole } from '../../../src/domain/device-role';
+import { NO_USE, type LeftOnState } from '../../../src/domain/plug-left-on';
 import type { Sql, Statement } from '../db';
 
 export interface Device {
@@ -27,12 +28,18 @@ export interface DevicePlugged {
   other: { since: number; powerW: number } | null;
   /** The last time the user dismissed it. */
   otherDismissedAt: number | null;
+  /** Tell when it has drawn power this long, min (migration 0039); null: never. */
+  leftOnAfterMin: number | null;
+  /** Its current use as the Cron follows it (src/domain/plug-left-on.ts). */
+  leftOn: LeftOnState;
 }
 
 export const NOTHING_PLUGGED: DevicePlugged = {
   applianceLabels: null,
   other: null,
   otherDismissedAt: null,
+  leftOnAfterMin: null,
+  leftOn: NO_USE,
 };
 
 export interface DeviceSwitching {
@@ -91,6 +98,10 @@ interface DeviceRow {
   other_since: number | null;
   other_w: number | null;
   other_dismissed_at: number | null;
+  left_on_after_min: number | null;
+  on_since: number | null;
+  on_last: number | null;
+  left_on_told: number | null;
 }
 
 interface IngestDeviceRow extends DeviceRow {
@@ -101,7 +112,8 @@ interface IngestDeviceRow extends DeviceRow {
 /** Never selects token_hash: it is only compared inside SQL. */
 const COLUMNS = `id, household_id, name, role, model, firmware, script_version, created_at,
   last_seen_at, revoked_at, can_shed, keep_on, keep_on_note, relay_on, last_power_w,
-  appliance_labels, other_since, other_w, other_dismissed_at`;
+  appliance_labels, other_since, other_w, other_dismissed_at, left_on_after_min, on_since,
+  on_last, left_on_told`;
 
 /** The stored JSON array of names; anything else reads as none. */
 function labelsOf(json: string | null): string[] | null {
@@ -141,6 +153,8 @@ const fromRow = (row: DeviceRow): Device => ({
         ? null
         : { since: row.other_since, powerW: row.other_w },
     otherDismissedAt: row.other_dismissed_at,
+    leftOnAfterMin: row.left_on_after_min,
+    leftOn: { since: row.on_since, last: row.on_last, told: row.left_on_told },
   },
 });
 
@@ -233,6 +247,8 @@ export interface DeviceChange {
   keepOnNote?: string | null;
   /** What is plugged into it (null: several); changing it forgets the warning. */
   applianceLabels?: string[] | null;
+  /** Tell when it has drawn power this long, min; null: never. */
+  leftOnAfterMin?: number | null;
 }
 
 /**
@@ -262,6 +278,15 @@ export async function updateDevice(
     deviceId,
     householdId,
   );
+  if (change.leftOnAfterMin !== undefined) {
+    await sql.run(
+      `UPDATE devices SET left_on_after_min = ?
+       WHERE id = ? AND household_id = ? AND revoked_at IS NULL`,
+      change.leftOnAfterMin,
+      deviceId,
+      householdId,
+    );
+  }
   if (change.applianceLabels !== undefined) {
     await sql.run(
       `UPDATE devices SET appliance_labels = ?, other_since = NULL, other_w = NULL
@@ -271,6 +296,17 @@ export async function updateDevice(
       householdId,
     );
   }
+}
+
+/** The plug's current use, as the Cron follows it (server/src/plug-left-on.ts). */
+export async function setPlugLeftOn(sql: Sql, deviceId: string, state: LeftOnState): Promise<void> {
+  await sql.run(
+    'UPDATE devices SET on_since = ?, on_last = ?, left_on_told = ? WHERE id = ?',
+    state.since,
+    state.last,
+    state.told,
+    deviceId,
+  );
 }
 
 /** The Cron's verdict on a plug (server/src/plug-appliance.ts): another appliance, or none. */

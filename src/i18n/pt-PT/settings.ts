@@ -33,6 +33,9 @@ export const settingsTexts = {
     plugOtherTitle: (name: string) => `Outro aparelho na tomada ${name}?`,
     plugOtherBody: (time: string, power: string, labels: string) =>
       `Desde as ${time} está a gastar ${power}, que não parece ${labels}. Se mudaste o aparelho, diz à app qual é.`,
+    plugLeftOnTitle: (what: string, duration: string) => `${what} ligado há ${duration}`,
+    plugLeftOnBody: (time: string, power: string, plug: string) =>
+      `Na tomada ${plug}, está a gastar desde as ${time} (${power} agora). Se ninguém o está a usar, desliga-o em Agora.`,
     databaseTitle: 'Base de dados perto do limite diário',
     databaseBody: (percent: number, resetsAt: string) =>
       `Hoje já se leram ${percent} % das linhas que o plano gratuito da Cloudflare permite por dia. Aos 100 %, a app deixa de gravar até às ${resetsAt}.`,
@@ -159,6 +162,7 @@ export const settingsTexts = {
         backup: 'É altura de guardar uma cópia da casa',
         tierTrip: 'Com outro escalão, a luz teria ido abaixo',
         plugAppliance: 'Uma tomada parece ter outro aparelho ligado',
+        plugLeftOn: 'Um aparelho ficou ligado tempo demais',
       },
       kindNotes: {
         stale: 'Ao fim de 15 minutos sem medições, e outra vez quando voltar.',
@@ -181,6 +185,8 @@ export const settingsTexts = {
           'Para decidir a potência a contratar: aplica aos valores ao segundo do Shelly a curva de corte do contador com o escalão que escolheres, e avisa quando, com ele, a luz teria ido abaixo. Chega até 5 minutos depois. No máximo um por hora.',
         plugAppliance:
           'Nas tomadas em que disseste que aparelho está ligado (Definições › Dados e Shelly › Dispositivos): quando um uso de pelo menos 3 minutos tem uma potência que não é a desse aparelho. Uma vez por mudança.',
+        plugLeftOn:
+          'Nas tomadas em que escolheste um tempo (Definições › Dados e Shelly › Dispositivos): quando a tomada está a gastar há mais do que esse tempo. As pausas até 30 minutos (o termóstato de um aquecedor) contam como o mesmo uso. Uma vez por uso.',
       },
       powerLevel: 'Avisar a partir de',
       powerLevels: {
@@ -374,6 +380,12 @@ export const settingsTexts = {
       pluggedHint:
         'Marca o aparelho (ou os níveis do mesmo aparelho, como 1 e 2 resistências) que está sempre nesta tomada: a app avisa em Agora, e por notificação se a ativares em Avisos, quando ela passar a medir outra potência, sinal de que ligaste outro aparelho. Sem nada marcado, a tomada serve vários aparelhos (como a da cozinha) e não há avisos.',
       pluggedShort: (labels: string) => `tem: ${labels}`,
+      leftOn: 'Avisar se ficar ligado mais de',
+      leftOnNever: 'Não avisar',
+      leftOnChoice: (duration: string) => duration,
+      leftOnHint:
+        'Conta o tempo em que a tomada gasta mais de 30 W; pausas até 30 minutos não interrompem a contagem. O aviso vai para os aparelhos com "Um aparelho ficou ligado tempo demais" ativo em Definições › Avisos.',
+      leftOnShort: (duration: string) => `aviso ao fim de ${duration}`,
       switching: 'Ligar e desligar pela app',
       keepOn: 'Tem ligado um aparelho que não deve ser interrompido',
       keepOnNote: 'Qual (opcional)',

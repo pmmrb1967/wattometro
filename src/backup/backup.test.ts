@@ -97,7 +97,7 @@ describe('the sealed file', () => {
 describe('chunks', () => {
   it("puts back a copy made before the plugs' settings as the whole house's Shelly", () => {
     const before = ['d1', 'Quadro', null, '0.4.1', 'hash', 1, 2, null, '2.1.0'];
-    expect(ROW_SCHEMAS.devices.parse(before)).toEqual([...before, 'house', 0, 0, null, null]);
+    expect(ROW_SCHEMAS.devices.parse(before)).toEqual([...before, 'house', 0, 0, null, null, null]);
     expect(ROW_SCHEMAS.devices.safeParse(before.slice(0, 8)).success).toBe(false);
   });
 

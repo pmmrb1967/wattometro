@@ -62,6 +62,7 @@ const NO_ALERTS: AlertChoice = {
   backup: false,
   tierTrip: false,
   plugAppliance: false,
+  plugLeftOn: false,
 };
 const OPTIONS = { powerPct: 120 as const, tierVa: null };
 
