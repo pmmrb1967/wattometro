@@ -212,7 +212,9 @@ Registo:
 - ☑ 2026-12-12 18:56 UTC: o `/v1/ingest` continua igual (último minuto do aquecedor no D1 a 1 398 W, como o quadro e a cozinha).
 - ☐ 2026-12-12 16:02 UTC: a tomada abriu uma ligação nova sem fechar a anterior (motivo por saber: o `ws-probe` não registava a substituição; passou a registá-la).
 - ☑ 2026-12-12 18:58 UTC: publicar código novo no `ws-probe` **não cortou a ligação** (a de 16:02 continuou, com as mensagens a chegar).
-- ☐ Quedas da ligação em 24–48 h; pedidos e GB-s no painel; botão da tomada; falha de luz.
+- ☑ 2026-12-12 12:27 → 2026-12-13 17:18 UTC (29 h, a tomada sem reiniciar: `uptime` 28,9 h): **2 696 mensagens nas últimas 24 h, 135 pedidos contados** (0,14 % do limite gratuito); ~124 por hora, pico de 9 por minuto (23h–00h, o aquecedor a ciclar). **Seis ligações novas em 29 h**: três depois de um `close 1006` (ligação cortada sem aviso, às 04:26, 09:54 e 12:04 UTC), com a tomada **de volta em 27–29 s**; e três (19:36, 07:49 e 14:52) sem fecho nem substituição registados: o Durable Object já não tinha a ligação anterior (provavelmente reiniciado pela Cloudflare) e perdeu as contagens dessa hora até ali, guardadas no anexo do socket, por isso essas horas aparecem com 16–51 mensagens. Quanto tempo esteve sem ligação nesses três casos não se sabe; pelos outros, deve ser menos de 1 min.
+- Conclusão parcial: o custo é desprezável e a tomada volta sozinha; mas cai ~6 vezes por dia, por isso uma ordem pode encontrar o canal em baixo durante ~30 s e o envio do minuto tem de continuar como recurso (como planeado). Nada importante pode viver só no anexo do socket ou na memória do Durable Object.
+- ☐ Pedidos e GB-s no painel da Cloudflare; botão da tomada (carregado pelo utilizador); falha de luz.
 
 ### Aparelho da tomada
 
