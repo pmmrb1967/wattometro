@@ -24,6 +24,8 @@ const Device = z.object({
   /** Its relay as the script last said; null: the script does not say (no switch then). */
   relayOn: z.boolean().nullable().default(null),
   lastPowerW: z.number().int().nullable().default(null),
+  /** It has a token for the fast channel (docs/shelly.md, "Canal rápido"). */
+  hasLink: z.boolean().default(false),
   /** What is plugged into it (src/domain/plug-appliance.ts); null: several, never warned about. */
   applianceLabels: z.array(z.string()).nullable().default(null),
   /** A use of another power the server found, until dismissed. */
@@ -93,6 +95,16 @@ export async function updateDevice(
 export async function switchDevice(id: string, on: boolean): Promise<{ ok: true } | Failure> {
   const response = await send('POST', `/v1/devices/${encodeURIComponent(id)}/switch`, { on });
   if (response?.ok) return { ok: true };
+  return failure(response, [404]);
+}
+
+/** A new token for the plug's fast channel, shown once; the old one stops working. */
+export async function createLinkToken(id: string): Promise<{ ok: true; token: string } | Failure> {
+  const response = await send('POST', `/v1/devices/${encodeURIComponent(id)}/link-token`);
+  if (response?.ok) {
+    const { token } = z.object({ token: z.string() }).parse(await response.json());
+    return { ok: true, token };
+  }
   return failure(response, [404]);
 }
 

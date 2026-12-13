@@ -190,7 +190,8 @@ Decidido a 2026-12-13, depois do teste abaixo: cada tomada mantém aberto o seu 
 - **Relé:** quando a tomada diz que o relé mudou (botão, ou uma ordem), o objeto escreve `devices.relay_on` no D1. As medições que a tomada manda pelo canal são lidas e deitadas fora: os minutos continuam a ir por `/v1/ingest`.
 - **Custo** (pelo teste): ~154 pedidos contados por dia e por tomada, ~0,2 GB-s; a ligação cai ~6 vezes por dia e volta em 6–30 s.
 - Atrás de uma interface (`plug-link/link.ts`): fora da Cloudflare seria um servidor WebSocket normal. Sem o objeto (testes, modo local, demonstração), tudo segue com o minuto.
-- Por fazer: o código em Definições › Dispositivos e a resposta imediata em Agora (passo 3); configurar as duas tomadas (passo 5); desmontar o `ws-probe` (passo 6).
+- Na app: Definições › Dados e Shelly › Dispositivos › (a tomada) › «Canal rápido» gera o código e mostra o endereço inteiro a pôr na tomada, uma vez. Em Agora, uma ordem cumprida pelo canal já volta com o relé no novo estado (a app lê as tomadas logo a seguir à ordem).
+- Por fazer: configurar as duas tomadas (passo 5); desmontar o `ws-probe` (passo 6).
 
 ### Teste do WebSocket de saída
 

@@ -380,6 +380,18 @@ export const settingsTexts = {
       pluggedHint:
         'Marca o aparelho (ou os níveis do mesmo aparelho, como 1 e 2 resistências) que está sempre nesta tomada: a app avisa em Agora, e por notificação se a ativares em Avisos, quando ela passar a medir outra potência, sinal de que ligaste outro aparelho. Sem nada marcado, a tomada serve vários aparelhos (como a da cozinha) e não há avisos.',
       pluggedShort: (labels: string) => `tem: ${labels}`,
+      linkShort: 'canal rápido',
+      link: 'Canal rápido',
+      linkNew: 'Gerar o código do canal rápido',
+      linkAgain: 'Gerar um código novo',
+      linkConfirm:
+        'O código anterior deixa de servir: a tomada só volta a ter o canal rápido depois de configurada com o novo. Continuar?',
+      linkIntro:
+        'Com o canal rápido, a tomada liga e desliga em cerca de 1 segundo, em vez de esperar pelo envio do minuto seguinte. A tomada abre a ligação com este endereço; o código vai nele, por isso é só deste canal (não serve para enviar medições).',
+      linkCreated: (name: string) => `Canal rápido de ${name}`,
+      linkWarning:
+        'Copia agora o endereço: o código não volta a ser mostrado. Configura-o na tomada (docs/shelly.md, «Canal rápido»); a tomada reinicia uma vez.',
+      linkAddress: 'Endereço do canal (Ws › servidor)',
       leftOn: 'Avisar se ficar ligado mais de',
       leftOnNever: 'Não avisar',
       leftOnChoice: (duration: string) => duration,

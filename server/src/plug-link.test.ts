@@ -126,6 +126,7 @@ const listed = async () =>
 describe('the fast channel token', () => {
   it('is made for a plug of the household, shown once, and replaces the old one', async () => {
     const plug = await device('Quarto', 'appliance');
+    expect((await listed())[0]).toMatchObject({ id: plug.device.id });
     const first = await linkToken(plug.device.id);
     expect(first.status).toBe(201);
     const { token } = (await first.json()) as { token: string };
@@ -135,6 +136,10 @@ describe('the fast channel token', () => {
     expect((await socket(token)).status).toBe(403);
     expect((await socket(second)).status).toBe(200);
     expect(link.calls).toEqual([['connect', household, plug.device.id]]);
+    const { devices } = (await (await asUser('GET', '/v1/devices')).json()) as {
+      devices: { hasLink: boolean }[];
+    };
+    expect(devices.map((item) => item.hasLink)).toEqual([true]);
   });
 
   it("is refused for the house's Shelly and for another household's plug", async () => {

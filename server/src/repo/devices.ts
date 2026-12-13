@@ -52,6 +52,8 @@ export interface DeviceSwitching {
   relayOn: boolean | null;
   /** The power of the newest minute it sent, W. */
   lastPowerW: number | null;
+  /** It has a token for the fast channel (migration 0041). */
+  hasLink: boolean;
 }
 
 export const NO_SWITCHING: DeviceSwitching = {
@@ -60,6 +62,7 @@ export const NO_SWITCHING: DeviceSwitching = {
   keepOnNote: null,
   relayOn: null,
   lastPowerW: null,
+  hasLink: false,
 };
 
 /** A device as ingest sees it: with its request counter for the current minute. */
@@ -102,6 +105,7 @@ interface DeviceRow {
   on_since: number | null;
   on_last: number | null;
   left_on_told: number | null;
+  has_link: number;
 }
 
 interface IngestDeviceRow extends DeviceRow {
@@ -113,7 +117,7 @@ interface IngestDeviceRow extends DeviceRow {
 const COLUMNS = `id, household_id, name, role, model, firmware, script_version, created_at,
   last_seen_at, revoked_at, can_shed, keep_on, keep_on_note, relay_on, last_power_w,
   appliance_labels, other_since, other_w, other_dismissed_at, left_on_after_min, on_since,
-  on_last, left_on_told`;
+  on_last, left_on_told, link_token_hash IS NOT NULL AS has_link`;
 
 /** The stored JSON array of names; anything else reads as none. */
 function labelsOf(json: string | null): string[] | null {
@@ -145,6 +149,7 @@ const fromRow = (row: DeviceRow): Device => ({
     keepOnNote: row.keep_on_note,
     relayOn: row.relay_on === null ? null : row.relay_on === 1,
     lastPowerW: row.last_power_w,
+    hasLink: row.has_link === 1,
   },
   plugged: {
     applianceLabels: labelsOf(row.appliance_labels),

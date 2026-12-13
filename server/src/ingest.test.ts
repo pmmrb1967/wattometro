@@ -140,6 +140,7 @@ describe('devices', () => {
           keepOnNote: null,
           relayOn: null,
           lastPowerW: null,
+          hasLink: false,
           applianceLabels: null,
           other: null,
           leftOnAfterMin: null,

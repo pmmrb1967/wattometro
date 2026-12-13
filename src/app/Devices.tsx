@@ -8,6 +8,7 @@ import { DEVICE_ROLES, type DeviceRole } from '../domain/device-role';
 import { LEFT_ON_CHOICES_MIN } from '../domain/plug-left-on';
 import {
   createDevice,
+  createLinkToken,
   fetchDevices,
   revokeDevice,
   updateDevice,
@@ -174,6 +175,59 @@ function SwitchingFields({ device }: { device: Device }) {
   );
 }
 
+/**
+ * The plug's fast channel (docs/shelly.md, "Canal rápido"): a token of its
+ * own, shown once inside the address the plug connects to.
+ */
+function LinkField({ device }: { device: Device }) {
+  const { signOut } = useSession();
+  const [token, setToken] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+
+  async function create() {
+    if (device.hasLink && !window.confirm(texts.linkConfirm)) return;
+    setStatus({ kind: 'busy' });
+    const outcome = await createLinkToken(device.id);
+    if (outcome.ok) {
+      setToken(outcome.token);
+      setStatus({ kind: 'idle' });
+      return;
+    }
+    const text = failureText(outcome, t.errors.unavailable);
+    if (text === null) signOut();
+    else setStatus({ kind: 'error', text });
+  }
+
+  if (token !== null) {
+    const address = `${window.location.origin.replace(/^http/, 'ws')}/v1/plugs/link?token=${token}`;
+    return (
+      <div className="created" role="status">
+        <h3>{texts.linkCreated(device.name)}</h3>
+        <p className="error">{texts.linkWarning}</p>
+        <CopyField label={texts.linkAddress} value={address} />
+        <button type="button" className="secondary" onClick={() => setToken(null)}>
+          {texts.done}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <details className="adjust device-link">
+      <summary>{texts.link}</summary>
+      <p className="hint">{texts.linkIntro}</p>
+      <StatusLine status={status} />
+      <button
+        type="button"
+        className="secondary"
+        disabled={status.kind === 'busy'}
+        onClick={() => void create()}
+      >
+        {device.hasLink ? texts.linkAgain : texts.linkNew}
+      </button>
+    </details>
+  );
+}
+
 function DeviceItem({
   device,
   labels,
@@ -246,6 +300,12 @@ function DeviceItem({
             {texts.pluggedShort(device.applianceLabels.join(', '))}
           </span>
         )}
+        {device.role !== 'house' && device.hasLink && (
+          <span className="hint">
+            {' · '}
+            {texts.linkShort}
+          </span>
+        )}
         {device.role !== 'house' && device.leftOnAfterMin !== null && (
           <span className="hint">
             {' · '}
@@ -260,6 +320,7 @@ function DeviceItem({
         {device.model && device.scriptVersion && (
           <p className="hint">{texts.details(device.model, device.scriptVersion)}</p>
         )}
+        {device.role !== 'house' && <LinkField device={device} />}
       </div>
       <div className="device-buttons">
         <button type="button" className="secondary" onClick={() => setRenaming(true)}>
