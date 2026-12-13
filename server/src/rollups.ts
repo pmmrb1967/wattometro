@@ -6,6 +6,8 @@
  *   sends late (its queue holds 4 h) still count. A first run, or one after a
  *   long stop, catches up at most MAX_SPAN_SECONDS at a time;
  * - once a day, deletes minutes and per-second values past their retention;
+ * - once a Lisbon day is over (and LATE_SECONDS more), the wiring up to each
+ *   plug that day (repo/plug-wiring.ts, src/domain/plug-wiring.ts);
  * - records the database size, so the app can warn before the 500 MB limit.
  */
 import {
@@ -19,6 +21,8 @@ import {
 import type { Sql } from './db';
 import { listHouseholdIds } from './repo/households';
 import { purgeVisits } from './repo/admin';
+import { listDevices } from './repo/devices';
+import { houseChannel, rollUpPlugWiring } from './repo/plug-wiring';
 import { purgeLoginFailures } from './repo/users';
 import { LOCK_SECONDS } from './auth';
 import { purgeRowsRead, utcDay } from './repo/usage';
@@ -53,6 +57,8 @@ const ceilTo = (ts: number, size: number) => floorTo(ts + size - 1, size);
 
 export const STATE = {
   rolledUpUntil: (householdId: string) => `rollup_until:${householdId}`,
+  /** The start of the first Lisbon day whose plug wiring is not worked out yet. */
+  wiredUntil: (householdId: string) => `wiring_until:${householdId}`,
   purgedAt: 'purge_at',
   databaseBytes: 'db_size_bytes',
   /** When pnpm db:backup last made a copy (scripts/db-backup.ts writes it). */
@@ -92,13 +98,54 @@ async function rollUpHousehold(sql: Sql, householdId: string, now: number): Prom
   await setState(sql, STATE.rolledUpUntil(householdId), Math.min(to, now));
 }
 
+/** Days of wiring worked out on a household's first run (the plugs keep a year of minutes). */
+export const WIRING_FIRST_DAYS = 37;
+
+/**
+ * The plugs' wiring of each Lisbon day over, once: a day is done when it ended
+ * LATE_SECONDS ago (the plugs' late minutes in). Nothing is read on the other
+ * runs of the day but the state.
+ */
+async function rollUpWiring(sql: Sql, householdId: string, now: number): Promise<void> {
+  const until = await getState(sql, STATE.wiredUntil(householdId));
+  let day = until === null ? lisbonDate(now - WIRING_FIRST_DAYS * DAY) : lisbonDate(until);
+  const ready = (date: string) => startOfLisbonDay(nextDate(date)) + LATE_SECONDS <= now;
+  if (!ready(day)) return;
+  const devices = (await listDevices(sql, householdId)).filter((d) => d.revokedAt === null);
+  const houses = devices.filter((device) => device.role === 'house');
+  const plugs = devices.filter((device) => device.role !== 'house').map((device) => device.id);
+  for (let count = 0; ready(day) && count < WIRING_FIRST_DAYS; count++) {
+    const start = startOfLisbonDay(day);
+    const end = startOfLisbonDay(nextDate(day));
+    for (const house of plugs.length > 0 ? houses : []) {
+      const channel = await houseChannel(sql, house.id, start, end);
+      if (channel === null) continue;
+      await rollUpPlugWiring(
+        sql,
+        householdId,
+        { deviceId: house.id, channel },
+        plugs,
+        day,
+        start,
+        end,
+      );
+      break;
+    }
+    day = nextDate(day);
+    await setState(sql, STATE.wiredUntil(householdId), startOfLisbonDay(day));
+  }
+}
+
 export async function runMaintenance(
   sql: Sql,
   now: number,
   config: MaintenanceConfig = {},
 ): Promise<void> {
   const households = await listHouseholdIds(sql);
-  for (const householdId of households) await rollUpHousehold(sql, householdId, now);
+  for (const householdId of households) {
+    await rollUpHousehold(sql, householdId, now);
+    await rollUpWiring(sql, householdId, now);
+  }
 
   const purgedAt = await getState(sql, STATE.purgedAt);
   if (purgedAt === null || now - purgedAt >= PURGE_EVERY_SECONDS) {

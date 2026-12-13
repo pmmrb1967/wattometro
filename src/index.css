@@ -3699,3 +3699,16 @@ h3,
 .privacy section {
   margin-top: 1.4em;
 }
+
+/* The wiring up to each plug (Qualidade, PlugWiringSection.tsx). */
+.plug-wiring {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.plug-wiring > li + li {
+  margin-top: 1rem;
+}
+.plug-wiring p {
+  margin: 0.25rem 0;
+}

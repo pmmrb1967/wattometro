@@ -171,6 +171,8 @@ export function createLocalServer(
       // No plugs without a Shelly: nothing was ever on one.
       case 'GET /v1/plug-labels':
         return json({ labels: [] });
+      case 'GET /v1/plug-wiring':
+        return json({ days: [] });
       case 'GET /v1/now': {
         const now = Math.floor(clock());
         return json({

@@ -111,6 +111,8 @@ export function demoResponse(method: string, path: string, body?: unknown): Resp
     // The demonstration's house has no plugs.
     case 'GET /v1/plug-labels':
       return json({ labels: [] });
+    case 'GET /v1/plug-wiring':
+      return json({ days: [] });
     case 'GET /v1/now':
       return json(now(data));
     case 'GET /v1/energy': {

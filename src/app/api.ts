@@ -6,6 +6,7 @@ export * from '../api/account';
 export * from '../api/household';
 export * from '../api/devices';
 export * from '../api/plug-labels';
+export * from '../api/plug-wiring';
 export * from '../api/tariffs';
 export * from '../api/quality';
 export * from '../api/power';

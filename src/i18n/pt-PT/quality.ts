@@ -16,6 +16,29 @@ export const qualityTexts = {
         `Tensão fora da norma em ${failing} das últimas ${weeks} semanas.`,
       complain: 'Em "Reclamar", no fim da página, tens os passos e uma carta já com estes factos.',
     },
+    wiring: {
+      title: 'Ligação até às tomadas',
+      intro:
+        'Quando um aparelho forte trabalha numa tomada Shelly, a tensão nessa tomada desce um pouco mais do que no quadro: a diferença mostra a resistência dos fios, fichas e ligações pelo caminho. Uma resistência que sobe com as semanas pode ser uma ficha mal encaixada, uma extensão fraca ou uma ligação a aquecer.',
+      recent: (resistance: string, current: string, drop: string) =>
+        `${resistance} nos últimos 7 dias: com ${current}, a tensão na tomada desce mais ${drop} do que no quadro.`,
+      steady: (usual: string) => `Habitual: ${usual}. Sem mudança.`,
+      rising: (usual: string, recent: string) =>
+        `⚠ Subiu de ${usual} para ${recent}. Vê se a ficha está bem encaixada, se há uma extensão ou uma tripla pelo meio e se a tomada ou a ficha aquecem. Se continuar a subir, chama um eletricista.`,
+      noRecent:
+        'Sem uso forte nos últimos 7 dias (pelo menos 3 minutos acima de 300 W, sem variar).',
+      firstWeeks: 'Ainda sem semanas anteriores para comparar.',
+      byDay: 'Dia a dia',
+      day: (date: string, resistance: string, minutes: number) =>
+        `${date}: ${resistance} (${minutes} min)`,
+      none: 'Ainda não há medições: aparecem no dia seguinte a um uso forte numa tomada.',
+      caveats: [
+        'Conta só os minutos em que a tomada gastou 300 W ou mais sem variar, e compara-os com os minutos parados do mesmo dia: a diferença de calibração entre a tomada e o Shelly do quadro (cerca de 2 V) sai da conta.',
+        'A resistência inclui os dois fios do circuito desde o quadro, a tomada, a ficha e o que estiver pelo meio. Outros aparelhos no mesmo circuito a trabalhar ao mesmo tempo também puxam a tensão para baixo e podem fazer variar um dia.',
+        'O aviso de subida (20 % e pelo menos 0,1 Ω acima do habitual) é um critério da app, não um limite regulamentar.',
+        'Calculado uma vez por dia, depois das 6:00 do dia seguinte.',
+      ],
+    },
     title: 'Qualidade da energia',
     intro:
       'Falhas de energia e tensão medidas pelo teu Shelly, comparadas com os limites do Regulamento da Qualidade de Serviço da ERSE e da norma NP EN 50160.',

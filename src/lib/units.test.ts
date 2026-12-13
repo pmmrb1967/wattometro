@@ -12,6 +12,8 @@ import {
   formatKwh,
   formatPower,
   formatVolts,
+  formatOhms,
+  formatAmps,
   roundedKwh,
   sumWh,
   toTenthsCelsius,
@@ -59,6 +61,8 @@ describe('formatting', () => {
 
   it('formats voltage from decivolts', () => {
     expect(formatVolts(2305)).toBe('230,5\u00a0V');
+    expect(formatOhms(545)).toBe('0,55\u00a0Ω');
+    expect(formatAmps(6240)).toBe('6,2\u00a0A');
     expect(formatVolts(2530)).toBe('253,0\u00a0V');
   });
 

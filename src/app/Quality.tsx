@@ -27,6 +27,7 @@ import voltageData from '../data/voltage.json';
 import { HowItWorks } from '../components/HowItWorks';
 import { InfoTip } from '../components/InfoTip';
 import { AddShellyLink } from './AddShellyLink';
+import { PlugWiringSection } from './PlugWiringSection';
 import { t } from '../i18n/pt-PT';
 import {
   formatDuration,
@@ -783,6 +784,7 @@ export function Quality() {
             zoneField={<ZoneSection zone={zone} onChange={setZone} />}
           />
           <VoltageSection data={data} weeks={weeks} onWeeks={setWeeks} outages={outages ?? []} />
+          <PlugWiringSection />
 
           <ComplaintSection grounds={grounds} house={me.householdName} zone={zone} />
 
