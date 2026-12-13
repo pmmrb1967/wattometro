@@ -214,7 +214,8 @@ Registo:
 - ☑ 2026-12-12 18:58 UTC: publicar código novo no `ws-probe` **não cortou a ligação** (a de 16:02 continuou, com as mensagens a chegar).
 - ☑ 2026-12-12 12:27 → 2026-12-13 17:18 UTC (29 h, a tomada sem reiniciar: `uptime` 28,9 h): **2 696 mensagens nas últimas 24 h, 135 pedidos contados** (0,14 % do limite gratuito); ~124 por hora, pico de 9 por minuto (23h–00h, o aquecedor a ciclar). **Seis ligações novas em 29 h**: três depois de um `close 1006` (ligação cortada sem aviso, às 04:26, 09:54 e 12:04 UTC), com a tomada **de volta em 27–29 s**; e três (19:36, 07:49 e 14:52) sem fecho nem substituição registados: o Durable Object já não tinha a ligação anterior (provavelmente reiniciado pela Cloudflare) e perdeu as contagens dessa hora até ali, guardadas no anexo do socket, por isso essas horas aparecem com 16–51 mensagens. Quanto tempo esteve sem ligação nesses três casos não se sabe; pelos outros, deve ser menos de 1 min.
 - Conclusão parcial: o custo é desprezável e a tomada volta sozinha; mas cai ~6 vezes por dia, por isso uma ordem pode encontrar o canal em baixo durante ~30 s e o envio do minuto tem de continuar como recurso (como planeado). Nada importante pode viver só no anexo do socket ou na memória do Durable Object.
-- ☐ Pedidos e GB-s no painel da Cloudflare; botão da tomada (carregado pelo utilizador); falha de luz.
+- ☑ 2026-12-13 19:15 UTC, painel da Cloudflare (24 h): Worker `ws-probe` com 7 invocações (as ligações) e 1 ms de CPU; o Durable Object com 3 078 pedidos (as mensagens, antes da conta de 20 para 1: ~154 contados), 6 erros (as 6 quedas, 0,2 %), 0,47 ms de tempo médio por pedido (P99 2,3 ms) e 1,57 MB de memória. Com a hibernação só se paga o tempo ativo: ~3 078 × 0,47 ms × 128 MB ≈ 0,2 GB-s por dia, dos 13 000 gratuitos.
+- ☐ Botão da tomada (carregado pelo utilizador); falha de luz (tirar e voltar a pôr a tomada).
 
 ### Aparelho da tomada
 
@@ -234,6 +235,16 @@ Desde 2026-12-12 (pedido pelo utilizador; passo 1 de 3). Numa tomada para vário
 - Visto num servidor local (2026-12-12): uma tomada com dois usos (3 min a 1,60 kW e 2 min a 142 W), nomeados pelos dois caminhos, no computador e no telemóvel.
 - **Passo 2, a tomada ensina o aparelho** (`src/nilm/plug-lessons.ts`): um ciclo do quadro que a tomada viu começar enquanto se disse que X estava nela é X (`nameByPlugLabels`, por cima dos nomes deduzidos), seja qual for a duração; enquanto nenhum aparelho X lhe servir, fica sem nome (nunca o de outro de potência parecida). E a app aprende X a partir desse ciclo, como se o utilizador lhe tivesse dado o nome (`plugLessons` → `addAppliance`: um aparelho novo, ou as durações alargadas de um com o mesmo nome e forma), um ciclo por nome de cada vez, na página do dia e nos últimos 30 dias (`src/app/plug-learning.ts`). A assinatura é a do quadro, não a da tomada: a classificação compara ciclos do quadro, e a tomada mediu 1,60 kW onde o quadro viu 1,50 kW (fora da margem de 5 %). Um aparelho que o quadro não separa (a batedeira, ~140 W a variar) não ganha assinatura: fica só nos usos da tomada.
 - **Passo 3:** cada uso da tomada mostra o custo (a energia dela por quarto de hora, `quartersOfUse`, com o tarifário e o dia da casa, `applianceCostCents`); e um ciclo que nenhuma tomada confirmou e que serve também a outro aparelho de outro nome diz «pode ser também…» (`alsoFits`, `src/nilm/appliances.ts`): a tostadeira e o micro-ondas, ~1,5 kW e 1–2 min, não se distinguem pelo quadro.
+
+### Ligação até à tomada
+
+Quando um aparelho numa tomada puxa uma corrente I, a tensão na tomada desce I × (a resistência da rede + a dos fios do quadro até à tomada); o Shelly do quadro só vê a primeira parte. A tensão da tomada menos a do quadro, com a tomada a gastar e parada, difere por isso de I × a resistência da ligação até à tomada (os dois condutores, a tomada, a ficha e o que estiver pelo meio); as variações da rede veem-se nos dois e cancelam-se (`src/domain/plug-wiring.ts`).
+
+- Medido de 11 a 13/12/2026 com os minutos do D1: parada, a tomada do aquecedor mede sempre 2,1–2,2 V acima do quadro (a diferença de calibração; ±0,1 V); com o aquecedor (6,3 A) fica 1,2 V abaixo. Dá **0,54 Ω, igual em todos os usos (±0,02 Ω)**. A cozinha, com a tostadeira (6,8 A): ~0,58 Ω.
+- Basta o minuto (`voltage_avg_dv` dos dois, pelo mesmo minuto), sem os valores ao segundo: o aquecedor não os envia.
+- Conta só os minutos da tomada com 300 W ou mais sem variar (máx. − mín. ≤ 5 %) e compara-os com os minutos parados (< 30 W) do mesmo dia; um dia conta com 30 minutos parados e algum minuto a gastar, e a semana com 3.
+- O Cron soma, uma vez por dia de Lisboa e 6 h depois de acabar (os minutos atrasados), os minutos de cada tomada contra os do quadro (`plug_wiring`, migração 0040; ~3 000 linhas lidas por dia com duas tomadas). Na primeira vez faz os últimos 37 dias. Não vai na cópia da casa: refaz-se a partir dos minutos.
+- Qualidade › «Ligação até às tomadas»: a resistência dos últimos 7 dias, quanto a tensão desce a mais com a corrente medida, a dos 30 dias antes e cada dia. Avisa quando a dos últimos 7 dias passa a habitual em 20 % e pelo menos 0,1 Ω (critério da app, não um limite regulamentar).
 
 ### Papel de cada dispositivo
 
