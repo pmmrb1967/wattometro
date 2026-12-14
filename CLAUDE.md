@@ -27,6 +27,7 @@ Projeto irmão: **Faturómetro** (`github.com/pmmrb1967/faturometro`). Mesmo sta
 
 ```
 Shelly (script mJS) ──HTTPS POST /v1/ingest (1×/min)──► Worker (TypeScript) ──► D1 (UE)
+Tomadas ──WebSocket de saída (canal rápido)──► Durable Object por casa (ordens ao relé em ~1 s)
                                                               ▲   │
 CSV E-Redes ──(processado no browser)──POST /v1/import────────┘   │ Cron: agregações em SQL
                                                                   ▼
@@ -42,6 +43,7 @@ CSV E-Redes ──(processado no browser)──POST /v1/import──────
 - **Cálculos de domínio** (custos, simulador de tarifários, potência contratada, consumo base, previsões, ML) correm **no browser**, em `src/domain/` e `src/ml/`, sobre agregados pedidos ao Worker e guardados em cache no Dexie.
 - **Uma só origem:** o Worker `app` serve a PWA (Workers Assets) e encaminha `/v1/*` para o Worker `api` por *service binding* (`server/src/gateway.ts`). O `api` não tem endereço `workers.dev`; o Shelly envia para `https://app.wattometro.workers.dev/v1/ingest`. O cookie de sessão fica na mesma origem da API (sem CORS).
 - **Modo sem conta:** só com a E-Redes, a casa fica no IndexedDB do browser e `src/local/server.ts` responde às rotas `/v1` no browser, como a demonstração (`src/demo/server.ts`, com a casa em `state.ts`); nada vai para o servidor (`docs/local-mode.md`). Uma rota nova no Worker precisa de resposta nos dois, se a página a usar sem Shelly.
+- **Canal rápido das tomadas:** cada tomada mantém um WebSocket de saída para `/v1/plugs/link?token=…` (código próprio, só deste canal), aceite pelo Durable Object `PlugLinks` (um por casa, hibernação, `server/src/plug-link/`); as ordens ao relé chegam em ~1 s e o botão da tomada é visto logo. `device_commands` continua a ser a referência: sem canal, a ordem segue no envio do minuto (`docs/shelly.md`, «Canal rápido»).
 - **Tempo real = último minuto.** A PWA não consegue ler o Shelly diretamente (HTTPS → HTTP local é bloqueado pelos browsers). O valor ao segundo continua disponível na app oficial do Shelly.
 
 ## Stack
@@ -162,6 +164,7 @@ pnpm user:create --remote  # cria uma conta ou muda a password (num terminal nor
 pnpm db:backup           # cópia cifrada da base D1 para BACKUP_DIR (.env); --decrypt <ficheiro> para repor (docs/admin.md)
 pnpm deploy:server       # Worker `api` (sem endereço público; publicar antes da app)
 pnpm deploy:app          # build + Worker `app` → https://app.wattometro.workers.dev (/v1/* → api)
+pnpm shelly:link --host <ip> --url-var <VAR>  # aponta o WebSocket de uma tomada para o canal rápido (endereço de Definições › Dispositivos no .env; reinicia-a uma vez)
 pnpm shelly:install      # instala/atualiza o script no Shelly de casa (SHELLY_HOST e SHELLY_PASSWORD no .env); numa tomada: --host <ip> --token-var <VAR> [--no-seconds]
 ```
 

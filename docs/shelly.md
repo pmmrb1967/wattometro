@@ -192,7 +192,7 @@ Decidido a 2026-12-13, depois do teste abaixo: cada tomada mantém aberto o seu 
 - Atrás de uma interface (`plug-link/link.ts`): fora da Cloudflare seria um servidor WebSocket normal. Sem o objeto (testes, modo local, demonstração), tudo segue com o minuto.
 - Na app: Definições › Dados e Shelly › Dispositivos › (a tomada) › «Canal rápido» gera o código e mostra o endereço inteiro a pôr na tomada, uma vez. Em Agora, uma ordem cumprida pelo canal já volta com o relé no novo estado (a app lê as tomadas logo a seguir à ordem).
 - Configurar uma tomada: `pnpm shelly:link --host <ip> --url-var <VAR>` (o endereço de «Canal rápido» no `.env`; recusa um endereço sem código verdadeiro) aponta o `Ws` para o canal, reinicia a tomada se o firmware o pedir e espera pela ligação; `--status` só mostra (o endereço sai sem o código). As duas tomadas ficaram assim a 2026-12-13 (cozinha `LINK_URL_KITCHEN`, aquecedor `LINK_URL_HEATER`): ligadas em 4–6 s depois do reinício, os relés como estavam, os minutos a chegar como antes. Na prática, «Desligar» e «Ligar» na cozinha mudaram logo (confirmado pelo utilizador).
-- Por fazer: desmontar o `ws-probe` (passo 6).
+- O `ws-probe` foi desmontado a 2026-12-14: Worker apagado, código tirado do repositório (fica no histórico do Git, até ao commit `6e0f2c3`) e variáveis tiradas do `.env`.
 
 ### Teste do WebSocket de saída
 
@@ -203,13 +203,13 @@ O que diz a documentação (consultada a 2026-12-12):
 - **Shelly** ([Ws](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Ws), [Notificações](https://shelly-api-docs.shelly.cloud/gen2/General/Notifications), [Switch](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch), [API `Shelly` dos scripts](https://shelly-api-docs.shelly.cloud/gen2/Scripts/APIs/Shelly)): a configuração tem só `enable`, `server` (`wss://` usa TLS) e `ssl_ca`; mudar pede reinício (`restart_required`). Canal RPC com "todas as funcionalidades" dos canais de entrada, e um estado completo (`NotifyFullStatus`) ao ligar. Nada documentado sobre autenticação da ligação de saída, um URL com parâmetros, nem forma de filtrar ou espaçar os `NotifyStatus` (o firmware envia-os; o `Switch` não tem limiar de notificação). O script não os controla: `Shelly.emitEvent` só acrescenta eventos, `addStatusHandler` só recebe, e não há cliente WebSocket nos scripts.
 - **Cloudflare** ([preços](https://developers.cloudflare.com/durable-objects/platform/pricing/), [limites](https://developers.cloudflare.com/durable-objects/platform/limits/), [WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), páginas de 13/11 a 11/12/2026): Durable Objects no plano gratuito, só com SQLite; por dia, 100 000 pedidos, 13 000 GB-s, 5 M linhas lidas e 100 000 escritas. As mensagens recebidas contam 20:1 como pedidos; as enviadas e os pings não contam; com a Hibernation API, o tempo a dormir não conta (uma mensagem acorda o objeto). Um objeto acordado 24 h a 128 MB gasta ~10 800 GB-s, por isso as mensagens não pedidas pesam pouco: mesmo uma por segundo nas duas tomadas dá ~8 600 pedidos por dia.
 
-O teste (Worker à parte, `ws-probe`, `server/ws-probe/`; nada muda na app):
+O teste (Worker à parte, `ws-probe`, `server/ws-probe/`; nada muda na app; já desmontado: os comandos abaixo deixaram de existir):
 
 1. `ws-probe.wattometro.workers.dev`, com um Durable Object (SQLite, hibernação). Aceita `/ws?token=…` ou `/ws/<token>` (segredo `PROBE_TOKEN`). Conta as mensagens por hora e tipo, o pico por minuto e os **nomes** dos campos que mudaram (`switch:0.apower`); os valores lêem-se e deitam-se fora. As contagens da hora vão no anexo do socket e passam ao SQLite uma vez por hora (poucas escritas, seja qual for o ritmo).
 2. **Tomada do aquecedor** (`192.168.1.57`, escolhida pelo utilizador: liga-se e desliga-se o aquecedor para provocar mudanças). `pnpm ws-probe setup --host 192.168.1.57` (`--path` para o token no caminho), `device`, `stats`, `switch on|off`, `off`. Variáveis `WS_PROBE_URL`, `WS_PROBE_TOKEN` e `WS_PROBE_ADMIN` no `.env`.
 3. Medir 24–48 h: mensagens por dia e pico por minuto com o aquecedor a ciclar, quedas e regressos da ligação, pedidos e GB-s no painel, memória livre na tomada.
 4. Ordens pelo canal: tempo até à resposta; o `/v1/ingest` continua igual; o botão da tomada continua a mandar; tempo a voltar depois de faltar a luz.
-5. No fim: `pnpm ws-probe off --host 192.168.1.57`, `wrangler delete -c server/ws-probe/wrangler.toml` e tirar as variáveis do `.env`.
+5. No fim: `wrangler delete -c server/ws-probe/wrangler.toml` e tirar as variáveis do `.env` (feito a 2026-12-14; o `off` não se usou, porque a tomada já estava no canal rápido).
 
 Avança-se se: a autenticação funcionar (no URL ou no caminho); as duas tomadas ficarem abaixo de ~10 % dos pedidos e da duração gratuitos; a ordem chegar em menos de 2 s; a ligação voltar em menos de 1 min; a tomada não ficar sem memória.
 
