@@ -59,6 +59,8 @@ export const homeTexts = {
       seemsOn: (name: string, power: string) => `A gastar ${power}: parece ${name}.`,
       unknownOn: (power: string) => `A gastar ${power}, com um aparelho que ainda não conheço.`,
       sayPlugged: 'O que está ligado?',
+      pickEquipment: 'Escolher dos teus equipamentos…',
+      orNewName: 'ou escreve um nome novo',
       change: 'Mudar',
       pluggedLabel:
         'Aparelho ligado agora (o nome fica neste uso, até a tomada estar mais de 1 minuto parada)',

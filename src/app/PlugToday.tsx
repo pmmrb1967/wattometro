@@ -35,11 +35,15 @@ import { recogniseUse, type KnownUse, type Recognised } from '../nilm/plug-recog
 import { fetchKnownUses, nameUse, setPlugged, type Device } from './api';
 import { loadPlugTraces } from './plug-traces';
 
-/** A name, typed or picked from the names known (appliances and what was on the plugs). */
+/**
+ * A name, typed or picked: from the user's equipment (Os teus equipamentos),
+ * or among the names known (appliances and what was on the plugs) as it is typed.
+ */
 function NameForm({
   label,
   initial,
   names,
+  equipment,
   onSave,
   onCancel,
   onNothing,
@@ -47,6 +51,8 @@ function NameForm({
   label: string;
   initial: string;
   names: readonly string[];
+  /** The equipment's names, offered as a list; empty: none registered. */
+  equipment: readonly string[];
   onSave: (name: string) => Promise<boolean>;
   onCancel: () => void;
   onNothing?: () => Promise<boolean>;
@@ -74,11 +80,28 @@ function NameForm({
       }}
     >
       <label htmlFor={id}>{label}</label>
+      {equipment.length > 0 && (
+        <select
+          aria-label={texts.pickEquipment}
+          value={equipment.includes(value) ? value : ''}
+          onChange={(event) => {
+            if (event.target.value) setValue(event.target.value);
+          }}
+        >
+          <option value="">{texts.pickEquipment}</option>
+          {equipment.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
       <input
         id={id}
         list={`${id}-names`}
         value={value}
         maxLength={60}
+        placeholder={equipment.length > 0 ? texts.orNewName : undefined}
         autoComplete="off"
         onChange={(event) => setValue(event.target.value)}
       />
@@ -117,6 +140,7 @@ function UseLine({
   named,
   recognised,
   names,
+  equipment,
   onName,
 }: {
   use: PlugUse;
@@ -126,6 +150,7 @@ function UseLine({
   /** What it looks like, when nobody named it (plug-recognise.ts). */
   recognised: Recognised | null;
   names: readonly string[];
+  equipment: readonly string[];
   onName: (name: string) => Promise<boolean>;
 }) {
   const texts = t.now.plugs;
@@ -143,6 +168,7 @@ function UseLine({
           label={texts.useLabel(what)}
           initial={named?.label ?? recognised?.label ?? ''}
           names={names}
+          equipment={equipment}
           onCancel={() => setEditing(false)}
           onSave={async (name) => {
             const ok = await onName(name);
@@ -181,6 +207,7 @@ export function PlugToday({
   devices,
   labels,
   names,
+  equipment,
   energyWh,
   now,
   house,
@@ -194,6 +221,8 @@ export function PlugToday({
   labels: readonly PlugLabel[];
   /** The names to offer. */
   names: readonly string[];
+  /** The user's equipment's names, to pick from. */
+  equipment: readonly string[];
   /** Its energy today: the uses are worked out again when it changes. */
   energyWh: number;
   now: number;
@@ -334,6 +363,7 @@ export function PlugToday({
           label={texts.pluggedLabel}
           initial={plugged?.label ?? current?.recognised?.label ?? ''}
           names={names}
+          equipment={equipment}
           onCancel={() => setEditing(false)}
           onSave={async (name) => {
             const outcome = await setPlugged(device.id, name);
@@ -372,6 +402,7 @@ export function PlugToday({
                 named={named}
                 recognised={recognised}
                 names={names}
+                equipment={equipment}
                 onName={async (name) => {
                   const outcome = await nameUse(device.id, {
                     start: use.start,

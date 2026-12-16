@@ -27,6 +27,7 @@ import { ActionValue, HomeActions } from './HomeActions';
 import { useHouseholdEnergy } from './household-energy';
 import { useSession } from './session';
 import { BackupReminder } from './BackupSection';
+import { useEquipment } from './equipment-store';
 
 const REFRESH_MS = 60_000;
 /** The script sends every minute: three without news means something is wrong. */
@@ -427,15 +428,25 @@ function PlugsCard({
   const switches = usePlugSwitches();
   const plugLabels = usePlugLabels(now);
   const known = useAppliances(householdId);
+  const register = useEquipment(householdId);
+  // The equipment the user registered (Os teus equipamentos), to pick from.
+  const equipment = useMemo(
+    () =>
+      register.kind === 'ready'
+        ? register.items.map((item) => item.name).sort((a, b) => a.localeCompare(b, 'pt'))
+        : [],
+    [register],
+  );
   const devices = useMemo(() => [...switches.devices.values()], [switches.devices]);
   // The names to offer: the appliances the app knows and what was said today.
   const names = useMemo(() => {
     const all = [
       ...(known.kind === 'ready' ? known.appliances.map((item) => item.label) : []),
       ...plugLabels.labels.map((item) => item.label),
+      ...equipment,
     ];
     return [...new Set(all)].sort((a, b) => a.localeCompare(b, 'pt'));
-  }, [known, plugLabels.labels]);
+  }, [known, plugLabels.labels, equipment]);
   return (
     <section className="card plugs">
       <h2>{texts.title}</h2>
@@ -478,6 +489,7 @@ function PlugsCard({
                   devices={devices}
                   labels={plugLabels.labels}
                   names={names}
+                  equipment={equipment}
                   energyWh={today.energyWh}
                   now={now}
                   house={house}

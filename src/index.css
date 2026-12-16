@@ -2230,7 +2230,8 @@ a.action:hover::after {
   margin: 4px 0 8px;
 }
 
-.plug-name-form input {
+.plug-name-form input,
+.plug-name-form select {
   max-width: 24em;
 }
 
