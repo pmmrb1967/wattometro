@@ -21,6 +21,12 @@ import { classify, type Appliance } from './appliances';
 import { matchToleranceW, type Cycle } from './cycles';
 import { MIN_STEP_W } from './events';
 import { MISSING } from './series';
+import {
+  closePlugged,
+  type PlugLabel,
+  type PlugSignature,
+  type PlugUsesSeen,
+} from '../domain/plug-labels';
 
 /** One plug's (or circuit's) power over a day, one slot per `stepS` seconds. */
 export interface PlugTrace {
@@ -43,8 +49,18 @@ const SETTLE_S = 2;
 const SHARE_TOLERANCE = 0.15;
 /** A plug at or above this is on (the house's own detector floor). */
 export const PLUG_ON_W = MIN_STEP_W;
-/** Off for this long or less inside a use: a thermostat's pause, not the end of the use. */
-const USE_GAP_S = 180;
+/**
+ * Off for this long or less inside a use: an airfryer's pause between pulses,
+ * not the end of the use. Longer, and the use is over (and what the user said
+ * was plugged in with it: src/domain/plug-labels.ts, closePlugged).
+ */
+export const USE_GAP_S = 60;
+/** Below this the plug draws nothing (an airfryer's fan between pulses, ~18 W, stays above). */
+const OFF_W = 5;
+/** After drawing nothing, a power this many times higher or lower is another appliance. */
+const OTHER_RATIO = 3;
+/** On-seconds needed to judge the power after drawing nothing (a motor's start is shorter). */
+const JUDGE_S = 10;
 /** Uses shorter than this are not reported as missed (a kettle top-up, a mixer's burst). */
 const MIN_USE_S = 60;
 
@@ -137,16 +153,61 @@ export interface PlugUse {
   powerW: number;
 }
 
-/** The runs of a trace at or above PLUG_ON_W, pauses up to USE_GAP_S kept inside. */
+/** A run of slots at or above PLUG_ON_W, and how the plug was just before it. */
+interface Burst {
+  first: number;
+  last: number;
+  values: number[];
+  /** Slots since the previous burst's last on-slot (Infinity for the first). */
+  gapSlots: number;
+  /** The plug drew nothing (below OFF_W) between the two bursts. */
+  wentOff: boolean;
+}
+
+function burstsOf(trace: PlugTrace, from = 0, to = trace.power.length): Burst[] {
+  const bursts: Burst[] = [];
+  let current: Burst | null = null;
+  let lastOn = -Infinity;
+  let wentOff = false;
+  for (let slot = from; slot < to; slot++) {
+    const watts = trace.power[slot] as number;
+    if (watts === MISSING || watts < PLUG_ON_W) {
+      if (current) {
+        bursts.push(current);
+        current = null;
+      }
+      if (watts !== MISSING && watts < OFF_W) wentOff = true;
+      continue;
+    }
+    if (!current) {
+      current = { first: slot, last: slot, values: [], gapSlots: slot - lastOn, wentOff };
+      wentOff = false;
+    }
+    current.last = slot;
+    current.values.push(watts);
+    lastOn = slot;
+  }
+  if (current) bursts.push(current);
+  return bursts;
+}
+
+const ratio = (a: number, b: number) => Math.max(a, b) / Math.max(1, Math.min(a, b));
+
+/**
+ * The plug's uses: runs at or above PLUG_ON_W, pauses up to USE_GAP_S kept
+ * inside. A use also ends where the plug drew nothing and came back at a power
+ * OTHER_RATIO times higher or lower: an appliance swapped for another (with
+ * per-second values only; minutes average too much).
+ */
 export function plugUses(trace: PlugTrace): PlugUse[] {
   const uses: PlugUse[] = [];
-  let start: number | null = null;
-  let lastOn = 0;
+  let first: number | null = null;
+  let last = 0;
   let values: number[] = [];
   const close = () => {
-    if (start === null) return;
-    const from = trace.start + start * trace.stepS;
-    const end = trace.start + (lastOn + 1) * trace.stepS;
+    if (first === null) return;
+    const from = trace.start + first * trace.stepS;
+    const end = trace.start + (last + 1) * trace.stepS;
     if (end - from >= MIN_USE_S) {
       uses.push({
         meter: trace.meter,
@@ -156,21 +217,106 @@ export function plugUses(trace: PlugTrace): PlugUse[] {
         powerW: median(values) as number,
       });
     }
-    start = null;
+    first = null;
     values = [];
   };
-  for (let slot = 0; slot < trace.power.length; slot++) {
-    const watts = trace.power[slot] as number;
-    if (watts === MISSING || watts < PLUG_ON_W) {
-      if (start !== null && (slot - lastOn) * trace.stepS > USE_GAP_S) close();
-      continue;
+  for (const burst of burstsOf(trace)) {
+    const together =
+      first !== null &&
+      (burst.gapSlots - 1) * trace.stepS <= USE_GAP_S &&
+      !(
+        trace.stepS === 1 &&
+        burst.wentOff &&
+        burst.values.length >= JUDGE_S &&
+        ratio(median(values) as number, median(burst.values) as number) > OTHER_RATIO
+      );
+    if (!together) {
+      close();
+      first = burst.first;
     }
-    if (start === null) start = slot;
-    lastOn = slot;
-    values.push(watts);
+    last = burst.last;
+    values.push(...burst.values);
   }
   close();
   return uses;
+}
+
+/**
+ * What a use looked like on the plug, to know the appliance again next time
+ * (src/nilm/plug-recognise.ts): its median power while on, its 90th
+ * percentile, and the rhythm of its pulses when they are regular (a
+ * thermostat's), with per-second values only.
+ */
+export function signatureOfUse(
+  trace: PlugTrace,
+  use: Pick<PlugUse, 'start' | 'end'>,
+): PlugSignature {
+  const from = Math.max(0, Math.floor((use.start - trace.start) / trace.stepS));
+  const to = Math.min(trace.power.length, Math.ceil((use.end - trace.start) / trace.stepS));
+  const bursts = burstsOf(trace, from, to);
+  const values = bursts.flatMap((burst) => burst.values).sort((a, b) => a - b);
+  return {
+    powerW: median(values) ?? 0,
+    peakW: values[Math.min(values.length - 1, Math.floor(values.length * 0.9))] ?? 0,
+    periodS: trace.stepS === 1 ? rhythmOf(bursts) : null,
+  };
+}
+
+/** Pulses: at least this many, each interval within RHYTHM_TOLERANCE of their median. */
+const RHYTHM_PULSES = 4;
+const RHYTHM_TOLERANCE = 0.35;
+/** Bursts closer than this are one pulse (a dip of a second or two). */
+const PULSE_MERGE_SLOTS = 3;
+
+/** The seconds from one pulse's start to the next, when regular; null otherwise. */
+function rhythmOf(bursts: readonly Burst[]): number | null {
+  const starts: number[] = [];
+  for (const burst of bursts) {
+    if (starts.length > 0 && burst.gapSlots <= PULSE_MERGE_SLOTS) continue;
+    starts.push(burst.first);
+  }
+  if (starts.length < RHYTHM_PULSES) return null;
+  const intervals = starts.slice(1).map((start, index) => start - (starts[index] as number));
+  const typical = median(intervals) as number;
+  const regular = intervals.filter(
+    (interval) => Math.abs(interval - typical) <= typical * RHYTHM_TOLERANCE,
+  ).length;
+  return regular >= intervals.length * 0.75 ? typical : null;
+}
+
+/** The device of a meter `device:channel`. */
+export const deviceOfMeter = (meter: string) => meter.slice(0, meter.lastIndexOf(':'));
+
+/** Up to when a trace has data: the end of its last slot with a value. */
+export function traceUntil(trace: PlugTrace): EpochSeconds {
+  for (let slot = trace.power.length - 1; slot >= 0; slot--) {
+    if (trace.power[slot] !== MISSING) return trace.start + (slot + 1) * trace.stepS;
+  }
+  return trace.start;
+}
+
+/**
+ * What was said plugged in, ended with its use (closePlugged), from the plugs'
+ * traces: one plug's traces of several days are taken together.
+ */
+export function closeByTraces(
+  labels: readonly PlugLabel[],
+  traces: readonly PlugTrace[],
+): PlugLabel[] {
+  const seen = new Map<string, PlugUsesSeen & { uses: PlugUse[] }>();
+  for (const trace of [...traces].sort((a, b) => a.start - b.start)) {
+    const deviceId = deviceOfMeter(trace.meter);
+    const uses = plugUses(trace);
+    const until = traceUntil(trace);
+    const kept = seen.get(deviceId);
+    if (kept) {
+      kept.uses.push(...uses);
+      kept.until = Math.max(kept.until, until);
+    } else {
+      seen.set(deviceId, { deviceId, uses, until, gapS: USE_GAP_S });
+    }
+  }
+  return closePlugged(labels, [...seen.values()]);
 }
 
 /** A quarter hour, s. */

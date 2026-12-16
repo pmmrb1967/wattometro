@@ -17,10 +17,7 @@ import {
   type ApplianceDescriptor,
 } from './appliances';
 import type { Cycle } from './cycles';
-import { labelKey, type CycleCheck, type PlugDay } from './plug-check';
-
-/** The device of a meter `device:channel`. */
-const deviceOf = (meter: string) => meter.slice(0, meter.lastIndexOf(':'));
+import { deviceOfMeter, labelKey, type CycleCheck, type PlugDay } from './plug-check';
 
 /** What the user said was on the plug that saw the cycle start, or null. */
 export function plugLabelOf(
@@ -29,7 +26,7 @@ export function plugLabelOf(
   labels: readonly PlugLabel[],
 ): PlugLabel | null {
   if (check?.kind !== 'confirmed') return null;
-  return labelOfUse(labels, deviceOf(check.meter), { start: cycle.start, end: cycle.end });
+  return labelOfUse(labels, deviceOfMeter(check.meter), { start: cycle.start, end: cycle.end });
 }
 
 /**

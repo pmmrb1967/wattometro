@@ -135,6 +135,46 @@ describe('naming a use afterwards', () => {
     expect((await post(T0 - 60, T0 - 120)).status).toBe(400);
   });
 
+  it('keeps how the use looked, and lists the latest uses so named', async () => {
+    const plug = await device('appliance');
+    const theirs = await device('appliance', other);
+    const signature = { powerW: 1392, peakW: 1422, periodS: null };
+    const first = await asUser('POST', `/v1/devices/${plug}/uses`, {
+      start: T0 - 900,
+      end: T0 - 600,
+      label: 'Airfryer',
+      signature,
+    });
+    expect(((await first.json()) as { label: PlugLabel }).label.signature).toEqual(signature);
+    await asUser('POST', `/v1/devices/${plug}/uses`, {
+      start: T0 - 300,
+      end: T0 - 200,
+      label: 'Sem assinatura',
+    });
+    await asUser(
+      'POST',
+      `/v1/devices/${theirs}/uses`,
+      { start: T0 - 300, end: T0 - 200, label: 'Deles', signature },
+      other,
+    );
+    expect((await labels()).map((label) => label.signature)).toEqual([signature, null]);
+    const known = (await (await asUser('GET', '/v1/plug-uses/known')).json()) as {
+      labels: PlugLabel[];
+    };
+    expect(known.labels.map(({ label, signature: look }) => ({ label, look }))).toEqual([
+      { label: 'Airfryer', look: signature },
+    ]);
+    const wrong = { start: T0 - 100, end: T0 - 50, label: 'X' };
+    expect(
+      (
+        await asUser('POST', `/v1/devices/${plug}/uses`, {
+          ...wrong,
+          signature: { powerW: -1, peakW: 10, periodS: null },
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   it("lists only the household's labels", async () => {
     const theirs = await device('appliance', other);
     await asUser('PUT', `/v1/devices/${theirs}/plugged`, { label: 'Deles' }, other);

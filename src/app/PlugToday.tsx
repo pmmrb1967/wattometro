@@ -2,19 +2,37 @@
 /**
  * What is on a plug and its uses today (docs/shelly.md, "O que está ligado"):
  * the user says what is plugged in now, or names a use afterwards ("O que
- * era?"). Only for a plug for several appliances: one the user tied to its
- * appliances in Definições (applianceLabels) is named by that.
+ * era?"). What is said names one use only (closePlugged); a use nobody named
+ * takes the name of one it looks like on that plug (plug-recognise.ts), or is
+ * asked about. Only for a plug for several appliances: one the user tied to
+ * its appliances in Definições (applianceLabels) is named by that.
  */
-import { useEffect, useId, useState } from 'react';
-import { labelOfUse, pluggedAt, type PlugLabel } from '../domain/plug-labels';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { labelOfUse, pluggedAt, PLUGGED_WAIT_S, type PlugLabel } from '../domain/plug-labels';
 import { t } from '../i18n/pt-PT';
-import { formatDuration, formatLisbonTime, lisbonDate } from '../lib/time';
+import {
+  formatDuration,
+  formatLisbonTime,
+  formatLocalDate,
+  lisbonDate,
+  startOfLisbonDay,
+} from '../lib/time';
 import { formatPower } from '../lib/units';
 import { applianceCostCents } from '../domain/appliance-cost';
 import type { Tariff } from '../domain/tariff';
 import { formatCents } from '../lib/money';
-import { plugUses, quartersOfUse, type PlugTrace, type PlugUse } from '../nilm/plug-check';
-import { nameUse, setPlugged, type Device } from './api';
+import {
+  closeByTraces,
+  plugUses,
+  quartersOfUse,
+  traceUntil,
+  USE_GAP_S,
+  signatureOfUse,
+  type PlugTrace,
+  type PlugUse,
+} from '../nilm/plug-check';
+import { recogniseUse, type KnownUse, type Recognised } from '../nilm/plug-recognise';
+import { fetchKnownUses, nameUse, setPlugged, type Device } from './api';
 import { loadPlugTraces } from './plug-traces';
 
 /** A name, typed or picked from the names known (appliances and what was on the plugs). */
@@ -92,11 +110,12 @@ function NameForm({
   );
 }
 
-/** One use of the plug today, named or with "O que era?". */
+/** One use of the plug today: named, recognised, or with "O que era?". */
 function UseLine({
   use,
   costCents,
   named,
+  recognised,
   names,
   onName,
 }: {
@@ -104,6 +123,8 @@ function UseLine({
   /** What it cost (appliance-cost.ts); null without a tariff. */
   costCents: number | null;
   named: PlugLabel | null;
+  /** What it looks like, when nobody named it (plug-recognise.ts). */
+  recognised: Recognised | null;
   names: readonly string[];
   onName: (name: string) => Promise<boolean>;
 }) {
@@ -120,7 +141,7 @@ function UseLine({
       <li>
         <NameForm
           label={texts.useLabel(what)}
-          initial={named?.label ?? ''}
+          initial={named?.label ?? recognised?.label ?? ''}
           names={names}
           onCancel={() => setEditing(false)}
           onSave={async (name) => {
@@ -132,22 +153,27 @@ function UseLine({
       </li>
     );
   }
+  const shown = named
+    ? named.label
+    : recognised
+      ? texts.recognised(recognised.label)
+      : texts.whatWasIt;
   return (
     <li>
       {what}
       {' · '}
-      {named ? (
-        <button type="button" className="link-button" onClick={() => setEditing(true)}>
-          {named.label}
-        </button>
-      ) : (
-        <button type="button" className="link-button" onClick={() => setEditing(true)}>
-          {texts.whatWasIt}
-        </button>
+      <button type="button" className="link-button" onClick={() => setEditing(true)}>
+        {shown}
+      </button>
+      {!named && recognised && recognised.alsoFits.length > 0 && (
+        <> · {texts.alsoFits(recognised.alsoFits.join(texts.or))}</>
       )}
     </li>
   );
 }
+
+/** The uses named by what was said, kept with how they looked: once each per page life. */
+const kept = new Set<string>();
 
 export function PlugToday({
   householdId,
@@ -178,40 +204,135 @@ export function PlugToday({
 }) {
   const texts = t.now.plugs;
   const [editing, setEditing] = useState(false);
-  const [trace, setTrace] = useState<PlugTrace | null>(null);
+  const [traces, setTraces] = useState<{ today: PlugTrace | null; all: PlugTrace[] } | null>(null);
+  const [known, setKnown] = useState<KnownUse[]>([]);
   const day = lisbonDate(now);
+  const dayStart = startOfLisbonDay(day);
   const deviceId = device?.id;
   const fixed = device?.applianceLabels != null;
+  // Said yesterday and maybe not used yet: yesterday's uses tell (closePlugged).
+  const fromYesterday = labels.some(
+    (label) =>
+      label.deviceId === deviceId &&
+      label.kind === 'plugged' &&
+      label.start < dayStart &&
+      label.start >= dayStart - PLUGGED_WAIT_S,
+  );
 
   useEffect(() => {
     if (!deviceId || fixed) return;
     let live = true;
-    void loadPlugTraces(householdId, [`${deviceId}:0`], devices, day).then((traces) => {
-      if (live) setTrace(traces[0] ?? null);
-    });
+    const meters = [`${deviceId}:0`];
+    const days = fromYesterday ? [lisbonDate(dayStart - 1), day] : [day];
+    void Promise.all(days.map((each) => loadPlugTraces(householdId, meters, devices, each))).then(
+      (loaded) => {
+        if (!live) return;
+        setTraces({ today: loaded.at(-1)?.[0] ?? null, all: loaded.flat() });
+      },
+    );
     return () => {
       live = false;
     };
     // The devices' list changes every poll; the plug's energy says when there is more to see.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [householdId, deviceId, fixed, day, energyWh]);
+  }, [householdId, deviceId, fixed, day, energyWh, fromYesterday]);
+
+  // The uses named before, to know them again; again after something is named.
+  useEffect(() => {
+    if (!deviceId || fixed) return;
+    let live = true;
+    void fetchKnownUses().then((outcome) => {
+      if (!live || !outcome.ok) return;
+      setKnown(
+        outcome.labels.flatMap((label) =>
+          label.signature
+            ? [{ deviceId: label.deviceId, label: label.label, signature: label.signature }]
+            : [],
+        ),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [deviceId, fixed, labels]);
+
+  const trace = traces?.today ?? null;
+  const closed = useMemo(
+    () => (traces ? closeByTraces(labels, traces.all) : labels),
+    [labels, traces],
+  );
+  const lines = useMemo(() => {
+    if (!trace || !deviceId) return [];
+    const until = traceUntil(trace);
+    return plugUses(trace).map((use) => {
+      const signature = signatureOfUse(trace, use);
+      const named = labelOfUse(closed, deviceId, use);
+      return {
+        use,
+        signature,
+        named,
+        recognised: named ? null : recogniseUse(deviceId, signature, known),
+        over: until - use.end > USE_GAP_S,
+      };
+    });
+  }, [trace, deviceId, closed, known]);
+
+  // A use named by what was said, or named before its look was kept, is kept
+  // with how it looked: the plug knows that appliance again next time.
+  useEffect(() => {
+    if (!deviceId) return;
+    const pending = lines.filter(
+      ({ named, over }) =>
+        over && named !== null && (named.kind === 'plugged' || named.signature === null),
+    );
+    void (async () => {
+      let changed = false;
+      for (const { use, named, signature } of pending) {
+        const key = `${deviceId}|${use.start}|${use.end}|${named?.label}`;
+        if (!named || kept.has(key)) continue;
+        kept.add(key);
+        const outcome = await nameUse(deviceId, {
+          start: use.start,
+          end: use.end,
+          label: named.label,
+          signature,
+        });
+        if (outcome.ok) changed = true;
+      }
+      if (changed) onChanged();
+    })();
+  }, [deviceId, lines, onChanged]);
 
   if (!device || fixed) return null;
-  const uses = trace ? plugUses(trace) : [];
   const costOf = (use: PlugUse) => {
     if (!trace || !tariff) return null;
     const quarters = quartersOfUse(trace, use);
     return applianceCostCents(quarters, house ?? quarters, tariff);
   };
   // Agora's `now` is its last refresh: what was said since then counts already.
-  const said = labels.filter((label) => label.deviceId === device.id).map((label) => label.start);
-  const plugged = pluggedAt(labels, device.id, Math.max(now, ...said));
+  const said = closed.filter((label) => label.deviceId === device.id).map((label) => label.start);
+  const plugged = pluggedAt(closed, device.id, Math.max(now, ...said));
+  const going = lines.at(-1);
+  const current = going && !going.over ? going : null;
+  let state: string | null = null;
+  if (plugged) {
+    state = texts.pluggedNow(
+      plugged.label,
+      formatLisbonTime(plugged.start),
+      plugged.start < dayStart ? formatLocalDate(lisbonDate(plugged.start)) : null,
+    );
+  } else if (current) {
+    const power = formatPower(current.use.powerW);
+    state = current.recognised
+      ? texts.seemsOn(current.recognised.label, power)
+      : texts.unknownOn(power);
+  }
   return (
     <div className="plug-today">
       {editing ? (
         <NameForm
           label={texts.pluggedLabel}
-          initial={plugged?.label ?? ''}
+          initial={plugged?.label ?? current?.recognised?.label ?? ''}
           names={names}
           onCancel={() => setEditing(false)}
           onSave={async (name) => {
@@ -233,28 +354,30 @@ export function PlugToday({
         />
       ) : (
         <p>
-          {plugged ? texts.pluggedNow(plugged.label, formatLisbonTime(plugged.start)) : null}{' '}
+          {state}{' '}
           <button type="button" className="link-button" onClick={() => setEditing(true)}>
             {plugged ? texts.change : texts.sayPlugged}
           </button>
         </p>
       )}
-      {uses.length > 0 && (
+      {lines.length > 0 && (
         <>
           <p className="hint">{texts.usesTitle}</p>
           <ul className="plug-uses">
-            {uses.map((use) => (
+            {lines.map(({ use, named, recognised, signature }) => (
               <UseLine
                 key={use.start}
                 use={use}
                 costCents={costOf(use)}
-                named={labelOfUse(labels, device.id, use)}
+                named={named}
+                recognised={recognised}
                 names={names}
                 onName={async (name) => {
                   const outcome = await nameUse(device.id, {
                     start: use.start,
                     end: use.end,
                     label: name,
+                    signature,
                   });
                   if (outcome.ok) onChanged();
                   return outcome.ok;

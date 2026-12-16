@@ -145,6 +145,10 @@ export const SECTIONS = {
     ['end', 'int?'],
     ['label', 'text'],
     ['created_at', 'int'],
+    // Added 2026-12-16 (migration 0042): what a named use looked like on the plug.
+    ['power_w', 'int?', null],
+    ['peak_w', 'int?', null],
+    ['period_s', 'int?', null],
   ],
   signatures: [
     ['id', 'text'],

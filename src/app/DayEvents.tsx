@@ -56,6 +56,7 @@ import type { HouseholdEnergy } from './household-energy';
 import { loadDaySeconds } from './seconds-cache';
 import {
   checkDay,
+  closeByTraces,
   type CycleCheck,
   mostlyOnPlug,
   assignedPlugs,
@@ -493,6 +494,15 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
     };
   }, [plugKey, day]);
 
+  // What was said plugged in, ended with its use on the plug (plug-labels.ts, closePlugged).
+  const said = useMemo<PlugLabel[] | null>(
+    () =>
+      plugLabels && traces && plugLabels.day === traces.day
+        ? closeByTraces(plugLabels.labels, traces.traces)
+        : null,
+    [plugLabels, traces],
+  );
+
   const check = useMemo<DayCheck | null>(
     () =>
       result && traces && traces.day === result.day && traces.traces.length > 0
@@ -521,7 +531,6 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
       byCycle: check.byCycle,
     };
     // What the user said was on the plugs wins (plug-lessons.ts).
-    const said = plugLabels?.day === result.day ? plugLabels.labels : [];
     return nameDay(
       result,
       appliances,
@@ -534,23 +543,19 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
           appliances,
           assignedPlugs(devices),
         ),
-        said,
+        plugLabels?.day === result.day ? (said ?? []) : [],
         appliances,
       ),
     );
-  }, [result, appliances, tariff, check, devices, plugLabels]);
+  }, [result, appliances, tariff, check, devices, plugLabels, said]);
 
   // The cycles the plugs saw under a name teach that appliance.
   useEffect(() => {
-    if (!result || !appliances || !check || plugLabels?.day !== result.day) return;
+    if (!result || !appliances || !check || !said || plugLabels?.day !== result.day) return;
     learnFromPlugs(
-      plugLessons(
-        [{ cycles: result.cycles, byCycle: check.byCycle }],
-        plugLabels.labels,
-        appliances,
-      ),
+      plugLessons([{ cycles: result.cycles, byCycle: check.byCycle }], said, appliances),
     );
-  }, [result, appliances, check, plugLabels]);
+  }, [result, appliances, check, plugLabels, said]);
 
   // Each named appliance's cycles, as the plugs saw them.
   const namedTallies = useMemo(() => {

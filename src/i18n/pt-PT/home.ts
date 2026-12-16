@@ -54,10 +54,17 @@ export const homeTexts = {
       otherChanged: 'Sim, mudei',
       otherDismiss: 'Não, ignorar',
       // What is on a plug for several appliances (src/app/PlugToday.tsx).
-      pluggedNow: (name: string, time: string) => `Ligado: ${name}, desde as ${time}.`,
+      pluggedNow: (name: string, time: string, day: string | null) =>
+        `Ligado: ${name}, desde ${day ? `${day} às` : 'as'} ${time}.`,
+      seemsOn: (name: string, power: string) => `A gastar ${power}: parece ${name}.`,
+      unknownOn: (power: string) => `A gastar ${power}, com um aparelho que ainda não conheço.`,
       sayPlugged: 'O que está ligado?',
       change: 'Mudar',
-      pluggedLabel: 'Aparelho ligado agora (os usos a partir de agora ficam com este nome)',
+      pluggedLabel:
+        'Aparelho ligado agora (o nome fica neste uso, até a tomada estar mais de 1 minuto parada)',
+      recognised: (name: string) => `${name} (reconhecido)`,
+      alsoFits: (names: string) => `pode ser também ${names}`,
+      or: ' ou ',
       save: 'Guardar',
       nothing: 'Nada ou vários',
       cancel: 'Cancelar',

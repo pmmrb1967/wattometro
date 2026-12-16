@@ -8,6 +8,7 @@ import {
   plugLevel,
   plugRiseW,
   plugUses,
+  signatureOfUse,
   risesBy,
   tallyByLabel,
   mostlyOnPlug,
@@ -152,19 +153,72 @@ describe('checkCycle', () => {
 });
 
 describe('plugUses', () => {
-  it('keeps a thermostat pause inside the use and drops short bursts', () => {
+  it('keeps a pause of a minute inside the use and drops short bursts', () => {
     const trace = seconds([
       [10, 0],
       [100, 1500],
-      [120, 0], // a pause of 2 min: still the same use
+      [60, 0], // a pause of a minute: still the same use
       [100, 1500],
       [400, 0],
       [20, 600], // 20 s: too short to report
       [10, 0],
     ]);
     expect(plugUses(trace)).toEqual([
-      { meter: 'Cozinha:0', name: 'Cozinha', start: START + 10, end: START + 330, powerW: 1500 },
+      { meter: 'Cozinha:0', name: 'Cozinha', start: START + 10, end: START + 270, powerW: 1500 },
     ]);
+  });
+
+  it('ends a use after more than a minute stopped', () => {
+    const trace = seconds([
+      [100, 1500],
+      [61, 0],
+      [100, 1500],
+    ]);
+    expect(plugUses(trace).map((use) => [use.start - START, use.end - START])).toEqual([
+      [0, 100],
+      [161, 261],
+    ]);
+  });
+
+  it('ends a use where another appliance took its place', () => {
+    const trace = seconds([
+      [120, 1500],
+      [20, 0], // unplugged, the mixer plugged in
+      [120, 140],
+    ]);
+    expect(plugUses(trace).map((use) => [use.start - START, use.powerW])).toEqual([
+      [0, 1500],
+      [140, 140],
+    ]);
+  });
+
+  it("keeps an airfryer's pulses together: its fan runs between them", () => {
+    const pulses: [number, number][] = [];
+    for (let pulse = 0; pulse < 6; pulse++) pulses.push([22, 2000], [30, 18]);
+    expect(plugUses(seconds(pulses))).toHaveLength(1);
+    // A mixer's pauses draw nothing, but its power comes back the same.
+    const mixer: [number, number][] = [];
+    for (let burst = 0; burst < 6; burst++) mixer.push([15, 130], [20, 0]);
+    expect(plugUses(seconds(mixer))).toHaveLength(1);
+  });
+});
+
+describe('signatureOfUse', () => {
+  it("keeps the power, the high end and a thermostat's rhythm", () => {
+    const pulses: [number, number][] = [];
+    for (let pulse = 0; pulse < 6; pulse++) pulses.push([22, 2000], [30, 18]);
+    const trace = seconds(pulses);
+    const [use] = plugUses(trace);
+    expect(signatureOfUse(trace, use!)).toEqual({ powerW: 2000, peakW: 2000, periodS: 52 });
+  });
+
+  it('has no rhythm for a steady use, nor with minutes only', () => {
+    const trace = seconds([[300, 1500]]);
+    expect(signatureOfUse(trace, { start: START, end: START + 300 })).toEqual({
+      powerW: 1500,
+      peakW: 1500,
+      periodS: null,
+    });
   });
 });
 

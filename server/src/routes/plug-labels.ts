@@ -5,13 +5,22 @@
  *   GET    /v1/plug-labels?from&to          → {labels: PlugLabel[]} overlapping [from, to) (≤ 31 days)
  *   PUT    /v1/devices/:id/plugged {label}  → 204: plugged in from now on (null: nothing said);
  *                                            what was before ends now; 404 not a plug of the household
- *   POST   /v1/devices/:id/uses {start, end, label} → 201 {label}: one use named afterwards,
- *                                            replacing a name it overlaps; 404 as above
+ *   POST   /v1/devices/:id/uses {start, end, label, signature?} → 201 {label}: one use named
+ *                                            afterwards, replacing a name it overlaps, with how it
+ *                                            looked on the plug (migration 0042); 404 as above
+ *   GET    /v1/plug-uses/known              → {labels: PlugLabel[]}: the latest uses named with
+ *                                            how they looked (src/nilm/plug-recognise.ts)
  *   DELETE /v1/plug-labels/:id              → 204; 404 not the household's
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { deletePlugLabel, listPlugLabels, nameUse, setPlugged } from '../repo/plug-labels';
+import {
+  deletePlugLabel,
+  listKnownUses,
+  listPlugLabels,
+  nameUse,
+  setPlugged,
+} from '../repo/plug-labels';
 import { ApplianceLabel, epoch, rangeQuery, type AppEnv, type RouteContext } from './context';
 
 const PluggedBody = z.object({ label: ApplianceLabel.nullable() });
@@ -19,8 +28,17 @@ const PluggedBody = z.object({ label: ApplianceLabel.nullable() });
 /** A use is at most a day long (a heater left on). */
 const MAX_USE_S = 86_400;
 
+/** Watts a plug can measure (16 A at 253 V is ~4 kW). */
+const watts = z.number().int().min(0).max(10_000);
+
+const Signature = z.object({
+  powerW: watts,
+  peakW: watts,
+  periodS: z.number().int().min(1).max(3600).nullable(),
+});
+
 const UseBody = z
-  .object({ start: epoch, end: epoch, label: ApplianceLabel })
+  .object({ start: epoch, end: epoch, label: ApplianceLabel, signature: Signature.optional() })
   .refine(({ start, end }) => start < end && end - start <= MAX_USE_S);
 
 export function plugLabelsRoutes(
@@ -35,6 +53,10 @@ export function plugLabelsRoutes(
       labels: await listPlugLabels(config.sql, c.get('user').householdId, from, to),
     });
   });
+
+  app.get('/v1/plug-uses/known', requireUser, async (c) =>
+    c.json({ labels: await listKnownUses(config.sql, c.get('user').householdId) }),
+  );
 
   app.put('/v1/devices/:id/plugged', requireUser, async (c) => {
     const parsed = await body(c, PluggedBody);

@@ -45,6 +45,7 @@ const plugged: PlugLabel = {
   start: T - 60,
   end: null,
   label: 'Tostadeira',
+  signature: null,
 };
 
 describe('plugLabelOf', () => {

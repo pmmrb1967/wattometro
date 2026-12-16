@@ -15,6 +15,7 @@ import { classify, type Appliance } from '../nilm/appliances';
 import { analyseDay, nameDay, type DayAnalysis } from '../nilm/day';
 import {
   checkDay,
+  closeByTraces,
   assignedPlugs,
   plugOwners,
   renameByPlugs,
@@ -22,6 +23,7 @@ import {
   tallyByLabel,
   type PlugDay,
   type PlugTally,
+  type PlugTrace,
 } from '../nilm/plug-check';
 import {
   RECENT_DAYS,
@@ -113,11 +115,13 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
   // What the plugs saw over all the days decides what is on each (plugOwners);
   // then each day's cycles they saw take that name.
   const plugDays: PlugDay[] = [];
+  const allTraces: PlugTrace[] = [];
   for (const analysis of analyses) {
     const traces =
       input.plugs.length > 0
         ? await loadPlugTraces(input.householdId, input.plugs, input.devices, analysis.day)
         : [];
+    allTraces.push(...traces);
     plugDays.push({
       cycles: analysis.cycles,
       names: classify(analysis.cycles, input.appliances),
@@ -128,7 +132,8 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
   const assigned = assignedPlugs(input.devices);
   // What the user said was on the plugs names the cycles they saw, and teaches
   // the appliances (plug-lessons.ts).
-  const labels = await saidOnPlugs(input, wanted);
+  // What was said plugged in ends with its use on the plug (plug-labels.ts, closePlugged).
+  const labels = closeByTraces(await saidOnPlugs(input, wanted), allTraces);
   const named = plugDays.map((day) => ({
     ...day,
     names: nameByPlugLabels(
