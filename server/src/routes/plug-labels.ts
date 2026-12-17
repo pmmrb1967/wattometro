@@ -11,6 +11,9 @@
  *   GET    /v1/plug-uses/known              → {labels: PlugLabel[]}: the latest uses named with
  *                                            how they looked (src/nilm/plug-recognise.ts)
  *   DELETE /v1/plug-labels/:id              → 204; 404 not the household's
+ *
+ * A name said on a plug that the house's equipment does not have yet is added
+ * to it, with nothing but the name (ensureEquipment, repo/equipment.ts).
  */
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -21,6 +24,7 @@ import {
   nameUse,
   setPlugged,
 } from '../repo/plug-labels';
+import { ensureEquipment } from '../repo/equipment';
 import { ApplianceLabel, epoch, rangeQuery, type AppEnv, type RouteContext } from './context';
 
 const PluggedBody = z.object({ label: ApplianceLabel.nullable() });
@@ -68,7 +72,11 @@ export function plugLabelsRoutes(
       parsed.data.label,
       now(),
     );
-    return done ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
+    if (!done) return c.json({ error: 'not_found' }, 404);
+    if (parsed.data.label !== null) {
+      await ensureEquipment(config.sql, c.get('user').householdId, parsed.data.label, now());
+    }
+    return c.body(null, 204);
   });
 
   app.post('/v1/devices/:id/uses', requireUser, async (c) => {
@@ -83,7 +91,9 @@ export function plugLabelsRoutes(
       parsed.data,
       now(),
     );
-    return label ? c.json({ label }, 201) : c.json({ error: 'not_found' }, 404);
+    if (!label) return c.json({ error: 'not_found' }, 404);
+    await ensureEquipment(config.sql, c.get('user').householdId, parsed.data.label, now());
+    return c.json({ label }, 201);
   });
 
   app.delete('/v1/plug-labels/:id', requireUser, async (c) => {

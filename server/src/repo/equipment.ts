@@ -115,6 +115,37 @@ export async function createEquipment(
 }
 
 /**
+ * The equipment of this name, added with nothing but the name when the house
+ * has none (asked by the user, 2026-12-17): what is said on a plug ("O que está
+ * ligado", plug-labels.ts) is in the house. A full register is left as it is.
+ */
+export async function ensureEquipment(
+  sql: Sql,
+  householdId: string,
+  name: string,
+  now: number,
+): Promise<void> {
+  if (await equipmentNamed(sql, householdId, name)) return;
+  await createEquipment(
+    sql,
+    householdId,
+    {
+      name: name.trim(),
+      kind: null,
+      brand: null,
+      model: null,
+      room: null,
+      ratedPowerW: null,
+      energyClass: null,
+      notes: null,
+      programmes: [],
+      estimate: null,
+    },
+    now,
+  );
+}
+
+/**
  * The statement giving `name` to the household's calibrations named one of
  * `labels` in any case (SQLite's lower() leaves accents, so compared here);
  * null when there are none.

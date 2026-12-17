@@ -66,6 +66,32 @@ beforeEach(async () => {
   other = await signIn('rui@example.pt');
 });
 
+const equipmentNames = async () =>
+  (
+    (await (await asUser('GET', '/v1/equipment')).json()) as { items: { name: string }[] }
+  ).items.map((item) => item.name);
+
+describe('what is said on a plug joins the equipment', () => {
+  it('adds a name the register does not have, once, whatever the case', async () => {
+    const plug = await device('appliance');
+    await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: ' Pizza Maker ' });
+    await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: 'pizza maker' });
+    await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: null });
+    await asUser('POST', `/v1/devices/${plug}/uses`, {
+      start: T0 - 600,
+      end: T0 - 300,
+      label: 'Chaleira',
+    });
+    expect((await equipmentNames()).sort()).toEqual(['Chaleira', 'Pizza Maker']);
+  });
+
+  it('adds nothing for a plug not of the household', async () => {
+    const plug = await device('appliance', other);
+    await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: 'Pizza Maker' });
+    expect(await equipmentNames()).toEqual([]);
+  });
+});
+
 describe('what is plugged in', () => {
   it('keeps what was on the plug and until when', async () => {
     const plug = await device('appliance');
