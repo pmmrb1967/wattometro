@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
 import type { Cycle } from './cycles';
-import { inTheNight, isSmallGroup, splitSmall } from './small';
+import { inTheNight, isOwnPower, isSmallGroup, splitSmall } from './small';
 import type { CycleGroup } from './summary';
 
 // 2026-12-16 00:00 in Lisbon (UTC+0 in winter).
@@ -28,6 +28,14 @@ describe('isSmallGroup', () => {
     expect(isSmallGroup({ powerW: 49 })).toBe(true);
     expect(isSmallGroup({ powerW: 50 })).toBe(false);
     expect(isSmallGroup({ powerW: -40 })).toBe(true);
+  });
+});
+
+describe('isOwnPower', () => {
+  it('is a group named after an appliance of about its power, not a piece of a bigger one', () => {
+    expect(isOwnPower({ powerW: 33 }, { powerW: 40 })).toBe(true);
+    expect(isOwnPower({ powerW: 33 }, { powerW: 1194 })).toBe(false);
+    expect(isOwnPower({ powerW: 33 }, null)).toBe(false);
   });
 });
 

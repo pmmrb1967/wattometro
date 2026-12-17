@@ -7,6 +7,8 @@ import type { CycleCheck } from './plug-check';
 import { nameByPlugLabels, plugLabelOf, plugLessons } from './plug-lessons';
 
 const T = 1_790_000_000;
+/** The plug's use peaking at 1 600 W, at any moment. */
+const usePeak = () => 1600;
 
 function cycle(start: number, durationS: number, powerW: number): Cycle {
   const at = T + start;
@@ -109,7 +111,7 @@ describe('nameByPlugLabels', () => {
 
 describe('plugLessons', () => {
   it('learns one cycle per name that no appliance of that name fits', () => {
-    const lessons = plugLessons([day], [plugged], [micro]);
+    const lessons = plugLessons([day], [plugged], [micro], usePeak);
     expect(lessons).toHaveLength(1);
     expect(lessons[0]).toMatchObject({ label: 'Tostadeira', at: toast1.start });
     expect(lessons[0]!.descriptor).toMatchObject({ powerW: 1500, statesW: [1500], pulsing: false });
@@ -125,11 +127,11 @@ describe('plugLessons', () => {
       minDurationS: 142,
       maxDurationS: 568,
     };
-    expect(plugLessons([day], [plugged], [learnt]).map((lesson) => lesson.at)).toEqual([
+    expect(plugLessons([day], [plugged], [learnt], usePeak).map((lesson) => lesson.at)).toEqual([
       toast2.start,
     ]);
     const wide = { ...learnt, minDurationS: 48 };
-    expect(plugLessons([day], [plugged], [wide])).toEqual([]);
+    expect(plugLessons([day], [plugged], [wide], usePeak)).toEqual([]);
   });
 
   it('does not learn a piece of the appliance: under half the peak of the plug use', () => {
@@ -148,13 +150,21 @@ describe('plugLessons', () => {
     const lessons = plugLessons([pieces], [said], [], peakAt);
     expect(lessons.map((lesson) => lesson.at)).toEqual([heat.start]);
     expect(lessons[0]!.descriptor.powerW).toBe(1194);
-    // Without the plug's use (no peak), as before.
-    expect(plugLessons([pieces], [said], []).map((lesson) => lesson.at)).toEqual([lamp.start]);
+    // Without the plug's use (a blip of a few seconds), nothing.
+    expect(plugLessons([pieces], [said], [], () => null)).toEqual([]);
+  });
+
+  it('does not learn a cycle under 50 W, even the whole use', () => {
+    // 17/12/2026: a 6 s blip of 30 W on the kitchen plug.
+    const blip = cycle(0, 6, 30);
+    const small = { cycles: [blip], byCycle: new Map([[blip.start, { ...kitchen(), plugW: 30 }]]) };
+    const said: PlugLabel = { ...plugged, label: 'Pizza Maker' };
+    expect(plugLessons([small], [said], [], () => 30)).toEqual([]);
   });
 
   it('learns nothing from a cycle no plug with a name saw', () => {
     const unnamed = { ...day, byCycle: new Map<number, CycleCheck>() };
-    expect(plugLessons([unnamed], [plugged], [micro])).toEqual([]);
-    expect(plugLessons([day], [], [micro])).toEqual([]);
+    expect(plugLessons([unnamed], [plugged], [micro], usePeak)).toEqual([]);
+    expect(plugLessons([day], [], [micro], usePeak)).toEqual([]);
   });
 });

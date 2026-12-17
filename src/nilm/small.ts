@@ -7,6 +7,7 @@
  * night. One card holds them all, each use on a line with its power.
  */
 import { lisbonParts, type EpochSeconds } from '../lib/time';
+import { matchToleranceW, type ApplianceDescriptor } from './appliances';
 import type { Cycle } from './cycles';
 import type { CycleGroup } from './summary';
 
@@ -28,6 +29,22 @@ export interface SmallConsumption {
 
 export function isSmallGroup(group: Pick<CycleGroup, 'powerW'>): boolean {
   return Math.abs(group.powerW) < SMALL_W;
+}
+
+/**
+ * Whether a group is the appliance it was named after, at its own power: a
+ * small group named after a bigger appliance is a piece of it (the Pizza
+ * Maker's 33 W the kitchen plug saw, named by plug-lessons.ts) and stays with
+ * the small consumptions, its name on each line.
+ */
+export function isOwnPower(
+  group: Pick<CycleGroup, 'powerW'>,
+  appliance: Pick<ApplianceDescriptor, 'powerW'> | null,
+): boolean {
+  return (
+    appliance !== null &&
+    Math.abs(appliance.powerW - group.powerW) <= matchToleranceW(appliance.powerW)
+  );
 }
 
 /** Whether a moment is in the night (from midnight to NIGHT_END_HOUR, Lisbon). */

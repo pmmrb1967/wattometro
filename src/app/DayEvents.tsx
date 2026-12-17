@@ -73,7 +73,7 @@ import { loadPlugTraces, plugMeters } from './plug-traces';
 import { learnFromPlugs } from './plug-learning';
 import { fetchPlugLabels } from './api';
 import { nameByPlugLabels, plugLessons } from '../nilm/plug-lessons';
-import { splitSmall } from '../nilm/small';
+import { isOwnPower, splitSmall } from '../nilm/small';
 import type { PlugLabel } from '../domain/plug-labels';
 import { failureText, useSession } from './session';
 
@@ -646,7 +646,8 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
     () =>
       splitSmall(
         groups,
-        (group) => named !== null && groupAppliance(group, named.byCycle) !== null,
+        // A piece of a bigger appliance stays with the small ones (isOwnPower).
+        (group) => named !== null && isOwnPower(group, groupAppliance(group, named.byCycle)),
       ),
     [groups, named],
   );
@@ -863,6 +864,8 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                               : formatPower(cycle.powerW230),
                             formatKwh(cycle.energyWh, 2),
                           )}
+                          {named?.byCycle.get(cycle.start) &&
+                            ` · ${named.byCycle.get(cycle.start)!.label}`}
                           <CycleCheckNote check={check?.byCycle.get(cycle.start)} />
                         </li>
                       ))}

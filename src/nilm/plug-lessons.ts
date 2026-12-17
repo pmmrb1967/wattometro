@@ -17,6 +17,7 @@ import {
   type ApplianceDescriptor,
 } from './appliances';
 import type { Cycle } from './cycles';
+import { SMALL_W } from './small';
 import { deviceOfMeter, labelKey, type CycleCheck, type PlugDay } from './plug-check';
 
 /**
@@ -101,13 +102,17 @@ export interface PlugLesson {
  * saw under that name that no appliance of that name fits (power, shape and
  * durations). One per name: learning it may make the others fit. `peakAt`
  * (plugUsePeaks, plug-check.ts) is the peak of the plug's use at a moment: a
- * cycle under LESSON_SHARE of it is a piece of the appliance, not learnt.
+ * cycle under LESSON_SHARE of it is a piece of the appliance, not learnt. Nor
+ * is one the plug had no use for (a blip of a few seconds), nor one under
+ * SMALL_W, at the detector's floor: on 17/12/2026 a 6 s blip of 30 W on the
+ * kitchen plug, while the Pizza Maker was said plugged in, became a "Pizza
+ * Maker" of 30 W that named 22 small cycles of the house.
  */
 export function plugLessons(
   days: readonly Pick<PlugDay, 'cycles' | 'byCycle'>[],
   labels: readonly PlugLabel[],
   appliances: readonly Appliance[],
-  peakAt: (meter: string, at: number) => number | null = () => null,
+  peakAt: (meter: string, at: number) => number | null,
 ): PlugLesson[] {
   const lessons = new Map<string, PlugLesson>();
   if (labels.length === 0) return [];
@@ -118,8 +123,9 @@ export function plugLessons(
       if (!said || check?.kind !== 'confirmed') continue;
       const key = labelKey(said.label);
       if (lessons.has(key)) continue;
+      if (Math.abs(cycle.powerW) < SMALL_W) continue;
       const peakW = peakAt(check.meter, cycle.start);
-      if (peakW !== null && Math.abs(cycle.powerW) < peakW * LESSON_SHARE) continue;
+      if (peakW === null || Math.abs(cycle.powerW) < peakW * LESSON_SHARE) continue;
       const fits = appliances.some(
         (appliance) => labelKey(appliance.label) === key && fitsAppliance(cycle, appliance),
       );
