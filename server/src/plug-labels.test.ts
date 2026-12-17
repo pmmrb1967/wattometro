@@ -85,6 +85,26 @@ describe('what is said on a plug joins the equipment', () => {
     expect((await equipmentNames()).sort()).toEqual(['Chaleira', 'Pizza Maker']);
   });
 
+  it('links the appliances already of that name', async () => {
+    const descriptor = {
+      powerW: 1194,
+      statesW: [1139],
+      pulsing: false,
+      minDurationS: 428,
+      maxDurationS: 1714,
+      heats: null,
+    };
+    await asUser('POST', '/v1/appliances', { label: 'pizza maker', ...descriptor });
+    const plug = await device('appliance');
+    await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: 'Pizza Maker' });
+    const { appliances } = (await (await asUser('GET', '/v1/appliances')).json()) as {
+      appliances: { label: string; equipmentId: string | null }[];
+    };
+    expect(appliances).toHaveLength(1);
+    expect(appliances[0]!.equipmentId).not.toBeNull();
+    expect(appliances[0]!.label).toBe('Pizza Maker');
+  });
+
   it('adds nothing for a plug not of the household', async () => {
     const plug = await device('appliance', other);
     await asUser('PUT', `/v1/devices/${plug}/plugged`, { label: 'Pizza Maker' });

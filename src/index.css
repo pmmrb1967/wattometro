@@ -3395,10 +3395,17 @@ a.button-link {
   justify-self: start;
 }
 
-/* "Pequenos consumos": one "Dar nome" per power, one under the other. */
+/* "Pequenos consumos": the power to name, then "Dar nome". */
 .appliance-groups .small-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.appliance-groups .small-name label {
   display: grid;
-  justify-items: start;
+  gap: 4px;
 }
 
 .appliance-groups .name-group {

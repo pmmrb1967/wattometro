@@ -117,7 +117,8 @@ export async function createEquipment(
 /**
  * The equipment of this name, added with nothing but the name when the house
  * has none (asked by the user, 2026-12-17): what is said on a plug ("O que está
- * ligado", plug-labels.ts) is in the house. A full register is left as it is.
+ * ligado", plug-labels.ts) is in the house, and the appliances already of
+ * that name are linked to it. A full register is left as it is.
  */
 export async function ensureEquipment(
   sql: Sql,
@@ -126,7 +127,7 @@ export async function ensureEquipment(
   now: number,
 ): Promise<void> {
   if (await equipmentNamed(sql, householdId, name)) return;
-  await createEquipment(
+  const created = await createEquipment(
     sql,
     householdId,
     {
@@ -143,6 +144,8 @@ export async function ensureEquipment(
     },
     now,
   );
+  // The appliances the app already knows by this name are this equipment.
+  if (typeof created !== 'string') await linkEquipment(sql, householdId, created.id, [name]);
 }
 
 /**

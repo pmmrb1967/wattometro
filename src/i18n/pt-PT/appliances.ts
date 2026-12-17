@@ -50,6 +50,9 @@ export const appliancesTexts = {
     smallShowEach: (count: number) => (count === 1 ? 'Ver a vez' : `Ver as ${count} vezes`),
     smallRow: (time: string, duration: string, power: string, energy: string) =>
       `${time} · ${duration} · ${power} · ${energy}`,
+    smallWhich: 'Potência a que dar nome',
+    smallOption: (power: string, count: number) =>
+      `${power} (${count === 1 ? '1 vez' : `${count} vezes`})`,
     smallNameIt: (power: string, count: number) =>
       `Dar nome aos de ${power} (${count === 1 ? '1 vez' : `${count} vezes`})`,
     loadKinds: { resistive: 'tipo resistência', motor: 'tipo motor' },

@@ -182,6 +182,57 @@ function NamedPlugNote({
   );
 }
 
+/**
+ * "Dar nome" in "Pequenos consumos": one line, the power chosen from those
+ * seen (a group each: "33 W", "33 W aos pulsos"), then the group's form.
+ */
+function SmallNaming({
+  groups,
+  naming,
+  onName,
+}: {
+  groups: readonly CycleGroup[];
+  naming: number | null;
+  onName: (first: number | null) => void;
+}) {
+  const id = useId();
+  const firstOf = (group: CycleGroup) => group.cycles[0]!.start;
+  // The most seen first.
+  const [picked, setPicked] = useState<number>(() =>
+    firstOf([...groups].sort((a, b) => b.count - a.count)[0]!),
+  );
+  const open = groups.find((group) => firstOf(group) === naming);
+  if (open) return <NameGroup group={open} current={null} onDone={() => onName(null)} />;
+  const chosen = groups.find((group) => firstOf(group) === picked) ?? groups[0]!;
+  return (
+    <div className="small-name">
+      {groups.length > 1 && (
+        <label htmlFor={id}>
+          {texts.smallWhich}
+          <select
+            id={id}
+            value={firstOf(chosen)}
+            onChange={(event) => setPicked(Number(event.target.value))}
+          >
+            {groups.map((group) => (
+              <option key={firstOf(group)} value={firstOf(group)}>
+                {texts.smallOption(groupPower(group), group.count)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        type="button"
+        className="secondary group-name"
+        onClick={() => onName(firstOf(chosen))}
+      >
+        {groups.length > 1 ? texts.nameIt : texts.smallNameIt(groupPower(chosen), chosen.count)}
+      </button>
+    </div>
+  );
+}
+
 /** Below this, groups sit near the detector's floor (MIN_STEP_W) and the house's own noise. */
 const RELIABLE_W = 60;
 
@@ -818,28 +869,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                     </ol>
                   </details>
                   {named && (
-                    <div className="small-name">
-                      {small.groups.map((group) => {
-                        const first = group.cycles[0]!.start;
-                        return naming === first ? (
-                          <NameGroup
-                            key={first}
-                            group={group}
-                            current={null}
-                            onDone={() => setNaming(null)}
-                          />
-                        ) : (
-                          <button
-                            key={first}
-                            type="button"
-                            className="link-button"
-                            onClick={() => setNaming(first)}
-                          >
-                            {texts.smallNameIt(groupPower(group), group.count)}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <SmallNaming groups={small.groups} naming={naming} onName={setNaming} />
                   )}
                 </li>
               )}
