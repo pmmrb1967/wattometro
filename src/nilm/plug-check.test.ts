@@ -114,6 +114,13 @@ describe('risesBy', () => {
     expect(risesBy(130, 100)).toBe(true);
     expect(risesBy(131, 100)).toBe(false);
   });
+
+  it('needs at least half of a small cycle: a plug that hardly moved is not it', () => {
+    // 17/12/2026: the kitchen plug rising 3 W "confirmed" a 33 W cycle.
+    expect(risesBy(3, 33)).toBe(false);
+    expect(risesBy(16, 33)).toBe(false);
+    expect(risesBy(17, 33)).toBe(true);
+  });
 });
 
 describe('checkCycle', () => {

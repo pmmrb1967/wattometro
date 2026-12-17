@@ -32,7 +32,7 @@ export const appliancesTexts = {
     plateWarning: (name: string, plate: string, power: string) =>
       `A chapa de "${name}" diz ${plate}; este grupo tem ${power}. Guarda na mesma se tens a certeza.`,
     fromRegister:
-      'Os equipamentos que registaste aparecem ao escrever, primeiro os que a chapa permite.',
+      'Escolhe um dos teus equipamentos na lista ou escreve um nome novo. A lista mostra primeiro os que a chapa permite.',
     confusable: (label: string, other: string) =>
       `Guardado. Atenção: "${label}" e "${other}" têm ciclos quase iguais (mesma potência e duração parecida). A app fica com o mais próximo, mas pode trocá-los.`,
     close: 'Fechar',
@@ -62,9 +62,13 @@ export const appliancesTexts = {
       'Grupos de menos de 60 W ("pouco fiável") estão perto do mínimo que a app consegue ver: o consumo da casa varia mais do que isso de segundo a segundo, e alguns ligares ficam emparelhados com o desligar errado. A energia deles é um máximo, não uma medida.',
     name: 'Guardar',
     cancel: 'Cancelar',
-    forget: 'Esquecer este aparelho',
+    forget: 'Deixar sem nome',
+    pickEquipment: 'Um dos teus equipamentos',
+    pickEquipmentNone: 'Escolhe…',
     forgetHint:
-      'Esquece o aparelho todo: todas as vezes dele, em todos os dias, voltam a aparecer sem nome. Para tirar só algumas vezes, desmarca-as acima e guarda com o mesmo nome.',
+      'Tira este nome a este grupo: estas vezes, e as de outros dias com esta potência e duração, voltam a aparecer sem nome. Outros programas com o mesmo nome (de outra potência) ficam. Para tirar só algumas vezes, desmarca-as acima e guarda com o mesmo nome.',
+    confirmUnname: (label: string, power: string) =>
+      `Deixar sem nome os ${power} que a app chamava "${label}"?`,
     named: 'Aparelhos reconhecidos neste dia',
     namedRow: (count: number, energy: string, cost: string | null) =>
       `${count === 1 ? '1 vez' : `${count} vezes`}, ${energy}${cost === null ? '' : `, ${cost}`}`,

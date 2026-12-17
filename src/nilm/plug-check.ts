@@ -108,10 +108,15 @@ export function plugRiseW(trace: PlugTrace, cycle: Pick<Cycle, 'start' | 'end'>)
   return before === null || after === null ? null : after - before;
 }
 
-/** Whether a rise is the cycle's own power. */
+/**
+ * Whether a rise is the cycle's own power: within the larger of the step
+ * tolerance and SHARE_TOLERANCE, and at least half of it. The detector's 30 W
+ * is nearly all of a small cycle: on 17/12/2026 the kitchen plug, rising 0–5 W,
+ * "confirmed" the house's 33 W cycles as the Pizza Maker plugged into it.
+ */
 export function risesBy(riseW: number, cycleW: number): boolean {
   const tolerance = Math.max(matchToleranceW(cycleW), Math.abs(cycleW) * SHARE_TOLERANCE);
-  return Math.abs(riseW - cycleW) <= tolerance;
+  return Math.abs(riseW - cycleW) <= tolerance && Math.abs(riseW) * 2 >= Math.abs(cycleW);
 }
 
 /**

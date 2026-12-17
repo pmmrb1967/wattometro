@@ -384,6 +384,24 @@ function NameGroup({
         if (label.trim() !== '' && chosen.size > 0) void save();
       }}
     >
+      {suggestions.length > 0 && (
+        <label>
+          {texts.pickEquipment}
+          <select
+            value={typed ? typed.item.name : ''}
+            onChange={(event) => {
+              if (event.target.value !== '') setLabel(event.target.value);
+            }}
+          >
+            <option value="">{texts.pickEquipmentNone}</option>
+            {suggestions.map(({ item }) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         {current
           ? texts.notThisLabel(current.label, groupPower(group))
@@ -453,7 +471,7 @@ function NameGroup({
           {texts.cancel}
         </button>
       </div>
-      {current && (
+      {current && isOwnPower(group, current) && (
         <div className="forget-appliance">
           <p className="hint">{texts.forgetHint}</p>
           <button
@@ -461,7 +479,9 @@ function NameGroup({
             className="secondary danger"
             disabled={busy}
             onClick={() => {
-              if (window.confirm(t.knownAppliances.confirmForget(current.label))) void forget();
+              if (window.confirm(texts.confirmUnname(current.label, groupPower(group)))) {
+                void forget();
+              }
             }}
           >
             {texts.forget}
