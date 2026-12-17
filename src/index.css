@@ -3395,6 +3395,12 @@ a.button-link {
   justify-self: start;
 }
 
+/* "Pequenos consumos": one "Dar nome" per power, one under the other. */
+.appliance-groups .small-name {
+  display: grid;
+  justify-items: start;
+}
+
 .appliance-groups .name-group {
   padding-top: 8px;
   border-top: 1px solid var(--border);

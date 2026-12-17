@@ -18,6 +18,7 @@ import {
   closeByTraces,
   assignedPlugs,
   plugOwners,
+  plugUsePeaks,
   renameByPlugs,
   withPlugged,
   tallyByLabel,
@@ -129,11 +130,12 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
     });
   }
   const owners = withPlugged(plugOwners(plugDays), input.devices);
-  const assigned = assignedPlugs(input.devices);
   // What the user said was on the plugs names the cycles they saw, and teaches
   // the appliances (plug-lessons.ts).
   // What was said plugged in ends with its use on the plug (plug-labels.ts, closePlugged).
   const labels = closeByTraces(await saidOnPlugs(input, wanted), allTraces);
+  // A name said on one plug only is that plug's: what it was quiet on is not it.
+  const assigned = assignedPlugs(input.devices, labels);
   const named = plugDays.map((day) => ({
     ...day,
     names: nameByPlugLabels(
@@ -143,7 +145,7 @@ async function load(input: RecentInput): Promise<RecentDays | null> {
       input.appliances,
     ),
   }));
-  learnFromPlugs(plugLessons(plugDays, labels, input.appliances));
+  learnFromPlugs(plugLessons(plugDays, labels, input.appliances, plugUsePeaks(allTraces)));
 
   const days: RecentDay[] = analyses.map((analysis, index) => {
     const tariff = input.tariffs ? tariffOn(input.tariffs, analysis.day) : null;

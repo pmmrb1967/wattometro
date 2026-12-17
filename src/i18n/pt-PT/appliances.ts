@@ -42,6 +42,16 @@ export const appliancesTexts = {
     leftOutFit: (count: number, label: string) =>
       `Guardado. Atenção: ${count === 1 ? 'uma das vezes que deixaste de fora tem' : `${count} das vezes que deixaste de fora têm`} a mesma potência e uma duração parecida com as que escolheste. A app não as consegue separar e pode contá-las também como "${label}".`,
     unreliable: 'pouco fiável',
+    smallTitle: 'Pequenos consumos (até 50 W)',
+    smallCount: (count: number, night: number) =>
+      `${count === 1 ? '1 vez' : `${count} vezes`}${night > 0 ? `, ${night} de noite (até às 7 h)` : ''}`,
+    smallHint:
+      'Consumos de menos de 50 W ainda sem nome, juntos. Ligar e desligar tão pequeno, muitas vezes de noite, costuma ser o que fica sempre ligado ou em espera (router, televisor, frigorífico); está perto do mínimo que a app consegue ver.',
+    smallShowEach: (count: number) => (count === 1 ? 'Ver a vez' : `Ver as ${count} vezes`),
+    smallRow: (time: string, duration: string, power: string, energy: string) =>
+      `${time} · ${duration} · ${power} · ${energy}`,
+    smallNameIt: (power: string, count: number) =>
+      `Dar nome aos de ${power} (${count === 1 ? '1 vez' : `${count} vezes`})`,
     loadKinds: { resistive: 'tipo resistência', motor: 'tipo motor' },
     loadKindNote:
       'O tipo vem da potência não ativa que o aparelho junta à da casa. Tipo resistência (até 10 % da potência ativa): chaleira, forno, aquecimento das máquinas, mas também a placa de indução. Tipo motor (15 % ou mais): frigorífico, tambor da máquina, micro-ondas. Diz como o aparelho puxa a corrente, não o que é: o compressor de uma máquina de secar com bomba de calor pode parecer uma resistência. Nos aparelhos pequenos e nos programas inteiros não aparece.',

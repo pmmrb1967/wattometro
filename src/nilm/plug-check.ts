@@ -262,6 +262,28 @@ export function signatureOfUse(
   };
 }
 
+/**
+ * The peak (signatureOfUse's 90th percentile) of the plug's use going on at
+ * `at` (from a little before it, as checkDay's missed uses), by meter; null
+ * when the plug had no use then. One plug's traces of several days are looked
+ * at together.
+ */
+export function plugUsePeaks(
+  traces: readonly PlugTrace[],
+): (meter: string, at: EpochSeconds) => number | null {
+  const uses = traces.flatMap((trace) =>
+    plugUses(trace).map((use) => ({ use, trace, peakW: null as number | null })),
+  );
+  return (meter, at) => {
+    const found = uses.find(
+      ({ use }) => use.meter === meter && at >= use.start - MISSED_LEAD_S && at < use.end,
+    );
+    if (!found) return null;
+    found.peakW ??= signatureOfUse(found.trace, found.use).peakW;
+    return found.peakW;
+  };
+}
+
 /** Pulses: at least this many, each interval within RHYTHM_TOLERANCE of their median. */
 const RHYTHM_PULSES = 4;
 const RHYTHM_TOLERANCE = 0.35;
@@ -576,13 +598,38 @@ export function renameByPlugs(
 }
 
 /**
+ * The plug of each name said on one in "O que está ligado"
+ * (src/domain/plug-labels.ts), by labelKey: the meter `device:0`. A name said
+ * on more than one plug has none. On 16/12/2026 the kitchen plug, judging every
+ * small cycle of the night, saw 1 of 13 that the app called "Pizza Maker",
+ * said plugged in there: the other 12 were not it.
+ */
+export function saidPlugs(
+  labels: readonly Pick<PlugLabel, 'deviceId' | 'label'>[],
+): Map<string, string> {
+  const meters = new Map<string, string | null>();
+  for (const label of labels) {
+    const key = labelKey(label.label);
+    const meter = `${label.deviceId}:0`;
+    const known = meters.get(key);
+    meters.set(key, known === undefined || known === meter ? meter : null);
+  }
+  const said = new Map<string, string>();
+  for (const [key, meter] of meters) if (meter !== null) said.set(key, meter);
+  return said;
+}
+
+/**
  * The plug of each name the user gave one (Definições › Dispositivos), by
  * labelKey: the meter `device:0`. A plug for several (none given) has none.
+ * With `labels`, a name said on one plug only (saidPlugs) is that plug's too;
+ * what was given in Definições wins.
  */
 export function assignedPlugs(
   devices: readonly { id: string; applianceLabels?: readonly string[] | null }[],
+  labels: readonly Pick<PlugLabel, 'deviceId' | 'label'>[] = [],
 ): Map<string, string> {
-  const assigned = new Map<string, string>();
+  const assigned = saidPlugs(labels);
   for (const device of devices) {
     for (const label of device.applianceLabels ?? [])
       assigned.set(labelKey(label), `${device.id}:0`);

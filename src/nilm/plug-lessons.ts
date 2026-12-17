@@ -19,6 +19,15 @@ import {
 import type { Cycle } from './cycles';
 import { deviceOfMeter, labelKey, type CycleCheck, type PlugDay } from './plug-check';
 
+/**
+ * A cycle under half the peak of the plug's use it started in is a piece of
+ * that appliance (its lamp, its electronics, a thermostat caught mid-minute),
+ * not the appliance: it is not learnt. On 16/12/2026 a 37 W cycle the kitchen
+ * plug saw while the Pizza Maker (1 200 W) was on it became a "Pizza Maker"
+ * of 37 W, and then named the house's small cycles of the night.
+ */
+export const LESSON_SHARE = 0.5;
+
 /** What the user said was on the plug that saw the cycle start, or null. */
 export function plugLabelOf(
   cycle: Pick<Cycle, 'start' | 'end'>,
@@ -31,9 +40,11 @@ export function plugLabelOf(
 
 /**
  * The names with what the user said as the truth: a cycle a plug saw while
- * the user said X was on it is X, whatever its duration (the plug saw it); one
- * that no appliance X fits yet is left unnamed until it is learnt (never the
- * name of another appliance of a like power).
+ * the user said X was on it is X, whatever its duration (the plug saw it). One
+ * that no appliance X fits by power (a piece of it, LESSON_SHARE) is still X,
+ * the appliance X of the closest power: its energy counts in X's day. One with
+ * no appliance X yet is left unnamed until it is learnt (never the name of
+ * another appliance of a like power).
  */
 export function nameByPlugLabels(
   day: Pick<PlugDay, 'cycles' | 'byCycle'>,
@@ -56,11 +67,26 @@ export function nameByPlugLabels(
         pulsing: cycle.pulses !== undefined,
       }));
     const found = classify([cycle], candidates).get(cycle.start);
-    const original = found && appliances.find((appliance) => appliance.id === found.id);
+    const original =
+      (found && appliances.find((appliance) => appliance.id === found.id)) ??
+      closestPower(
+        cycle.powerW230,
+        appliances.filter((appliance) => labelKey(appliance.label) === key),
+      );
     if (original) result.set(cycle.start, original);
     else result.delete(cycle.start);
   }
   return result;
+}
+
+function closestPower(powerW: number, appliances: readonly Appliance[]): Appliance | undefined {
+  let best: Appliance | undefined;
+  for (const appliance of appliances) {
+    if (!best || Math.abs(appliance.powerW - powerW) < Math.abs(best.powerW - powerW)) {
+      best = appliance;
+    }
+  }
+  return best;
 }
 
 export interface PlugLesson {
@@ -73,21 +99,27 @@ export interface PlugLesson {
 /**
  * What to learn: for each name the user gave a plug, the first cycle that plug
  * saw under that name that no appliance of that name fits (power, shape and
- * durations). One per name: learning it may make the others fit.
+ * durations). One per name: learning it may make the others fit. `peakAt`
+ * (plugUsePeaks, plug-check.ts) is the peak of the plug's use at a moment: a
+ * cycle under LESSON_SHARE of it is a piece of the appliance, not learnt.
  */
 export function plugLessons(
   days: readonly Pick<PlugDay, 'cycles' | 'byCycle'>[],
   labels: readonly PlugLabel[],
   appliances: readonly Appliance[],
+  peakAt: (meter: string, at: number) => number | null = () => null,
 ): PlugLesson[] {
   const lessons = new Map<string, PlugLesson>();
   if (labels.length === 0) return [];
   for (const day of days) {
     for (const cycle of day.cycles) {
-      const said = plugLabelOf(cycle, day.byCycle.get(cycle.start), labels);
-      if (!said) continue;
+      const check = day.byCycle.get(cycle.start);
+      const said = plugLabelOf(cycle, check, labels);
+      if (!said || check?.kind !== 'confirmed') continue;
       const key = labelKey(said.label);
       if (lessons.has(key)) continue;
+      const peakW = peakAt(check.meter, cycle.start);
+      if (peakW !== null && Math.abs(cycle.powerW) < peakW * LESSON_SHARE) continue;
       const fits = appliances.some(
         (appliance) => labelKey(appliance.label) === key && fitsAppliance(cycle, appliance),
       );

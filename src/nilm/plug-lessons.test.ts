@@ -82,6 +82,25 @@ describe('nameByPlugLabels', () => {
     expect(names.get(toast2.start)?.id).toBe('t');
   });
 
+  it('names a piece of the appliance after it, the one of the closest power', () => {
+    const pizza: Appliance = {
+      ...base,
+      id: 'z',
+      label: 'Pizza Maker',
+      powerW: 1194,
+      statesW: [1139],
+    };
+    const lamp = cycle(1200, 2974, 37);
+    const said: PlugLabel = { ...plugged, label: 'Pizza Maker', start: T + 1100 };
+    const names = nameByPlugLabels(
+      { cycles: [lamp], byCycle: new Map([[lamp.start, { ...kitchen(), plugW: 37 }]]) },
+      new Map(),
+      [said],
+      [micro, pizza],
+    );
+    expect(names.get(lamp.start)?.id).toBe('z');
+  });
+
   it('changes nothing without labels', () => {
     const names = new Map([[toast1.start, micro]]);
     expect(nameByPlugLabels(day, names, [], [micro])).toEqual(names);
@@ -111,6 +130,26 @@ describe('plugLessons', () => {
     ]);
     const wide = { ...learnt, minDurationS: 48 };
     expect(plugLessons([day], [plugged], [wide])).toEqual([]);
+  });
+
+  it('does not learn a piece of the appliance: under half the peak of the plug use', () => {
+    // 16/12/2026: a 37 W cycle while the 1 200 W Pizza Maker was on the kitchen plug.
+    const lamp = cycle(0, 2974, 37);
+    const heat = cycle(300, 600, 1194);
+    const pieces = {
+      cycles: [lamp, heat],
+      byCycle: new Map<number, CycleCheck>([
+        [lamp.start, { ...kitchen(), plugW: 37 }],
+        [heat.start, { ...kitchen(), plugW: 1200 }],
+      ]),
+    };
+    const said: PlugLabel = { ...plugged, label: 'Pizza Maker' };
+    const peakAt = (meter: string) => (meter === 'c:0' ? 1210 : null);
+    const lessons = plugLessons([pieces], [said], [], peakAt);
+    expect(lessons.map((lesson) => lesson.at)).toEqual([heat.start]);
+    expect(lessons[0]!.descriptor.powerW).toBe(1194);
+    // Without the plug's use (no peak), as before.
+    expect(plugLessons([pieces], [said], []).map((lesson) => lesson.at)).toEqual([lamp.start]);
   });
 
   it('learns nothing from a cycle no plug with a name saw', () => {

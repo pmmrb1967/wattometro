@@ -16,6 +16,8 @@ import {
   renameByPlugs,
   withPlugged,
   assignedPlugs,
+  saidPlugs,
+  plugUsePeaks,
   quartersOfUse,
   tallyCycles,
   type CycleCheck,
@@ -548,6 +550,55 @@ describe('a name the user gave a plug belongs to that plug', () => {
       renameByPlugs(dayWith(byKitchen, micro), owners, [heater, micro], assigned).get(toast.start)
         ?.label,
     ).toBe('Microondas');
+  });
+});
+
+describe('a name said on one plug only belongs to that plug', () => {
+  // 16/12/2026: the kitchen plug saw 1 of the 13 night cycles called "Pizza Maker".
+  const base = { pulsing: false, minDurationS: null, maxDurationS: null, heats: null };
+  const small: Appliance = { ...base, id: 'z', label: 'Pizza Maker', powerW: 37, statesW: [35] };
+  const night = cycle(0, 3000, 35);
+  const said = (deviceId: string) => ({ deviceId, label: 'Pizza Maker' });
+
+  it('maps a name said on one plug, not one said on two', () => {
+    expect(saidPlugs([said('c'), said('c')])).toEqual(new Map([['pizza maker', 'c:0']]));
+    expect(saidPlugs([said('c'), said('q')])).toEqual(new Map());
+  });
+
+  it('what was given in Definições wins', () => {
+    const devices = [{ id: 'q', applianceLabels: ['Pizza Maker'] }];
+    expect(assignedPlugs(devices, [said('c')])).toEqual(new Map([['pizza maker', 'q:0']]));
+  });
+
+  it('takes the name away from a cycle that plug judged and was quiet on', () => {
+    const day = {
+      cycles: [night],
+      names: new Map([[night.start, small]]),
+      byCycle: new Map<number, CycleCheck>([
+        [night.start, { kind: 'elsewhere', judgedBy: ['c:0'] }],
+      ]),
+    };
+    const assigned = assignedPlugs([], [said('c')]);
+    expect(renameByPlugs(day, new Map(), [small], assigned).has(night.start)).toBe(false);
+    expect(renameByPlugs(day, new Map(), [small], new Map()).get(night.start)?.id).toBe('z');
+  });
+});
+
+describe('plugUsePeaks', () => {
+  it("is the peak of the plug's use at a moment, null outside one", () => {
+    // 2 min off, 10 min at 37 W with the heating at 1 200 W in the middle, then off.
+    const trace = seconds([
+      [120, 0],
+      [200, 37],
+      [200, 1200],
+      [200, 37],
+      [300, 0],
+    ]);
+    const peakAt = plugUsePeaks([trace]);
+    expect(peakAt('Cozinha:0', START + 130)).toBe(1200);
+    expect(peakAt('Cozinha:0', START + 60)).toBe(1200); // a little before: the house's step
+    expect(peakAt('Cozinha:0', START + 900)).toBeNull();
+    expect(peakAt('Outra:0', START + 130)).toBeNull();
   });
 });
 

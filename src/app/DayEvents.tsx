@@ -61,6 +61,7 @@ import {
   mostlyOnPlug,
   assignedPlugs,
   plugOwners,
+  plugUsePeaks,
   renameByPlugs,
   withPlugged,
   tallyCycles,
@@ -72,6 +73,7 @@ import { loadPlugTraces, plugMeters } from './plug-traces';
 import { learnFromPlugs } from './plug-learning';
 import { fetchPlugLabels } from './api';
 import { nameByPlugLabels, plugLessons } from '../nilm/plug-lessons';
+import { splitSmall } from '../nilm/small';
 import type { PlugLabel } from '../domain/plug-labels';
 import { failureText, useSession } from './session';
 
@@ -541,7 +543,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
           day,
           withPlugged(plugOwners([day]), devices),
           appliances,
-          assignedPlugs(devices),
+          assignedPlugs(devices, plugLabels?.day === result.day ? (said ?? []) : []),
         ),
         plugLabels?.day === result.day ? (said ?? []) : [],
         appliances,
@@ -553,9 +555,14 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
   useEffect(() => {
     if (!result || !appliances || !check || !said || plugLabels?.day !== result.day) return;
     learnFromPlugs(
-      plugLessons([{ cycles: result.cycles, byCycle: check.byCycle }], said, appliances),
+      plugLessons(
+        [{ cycles: result.cycles, byCycle: check.byCycle }],
+        said,
+        appliances,
+        plugUsePeaks(traces?.traces ?? []),
+      ),
     );
-  }, [result, appliances, check, plugLabels, said]);
+  }, [result, appliances, check, plugLabels, said, traces]);
 
   // Each named appliance's cycles, as the plugs saw them.
   const namedTallies = useMemo(() => {
@@ -582,6 +589,21 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
       order,
     );
   }, [result, named, tariff, order]);
+
+  // The small unnamed groups in one card (src/nilm/small.ts).
+  const split = useMemo(
+    () =>
+      splitSmall(
+        groups,
+        (group) => named !== null && groupAppliance(group, named.byCycle) !== null,
+      ),
+    [groups, named],
+  );
+  const small = split.small;
+  const smallCostCents =
+    small && tariff && result
+      ? groupCostCents({ energyWh: small.energyWh, cycles: small.cycles }, result, tariff)
+      : null;
 
   if (!meter || days.length === 0) return null;
   const pending = !loaded || loaded.day !== day;
@@ -661,7 +683,7 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
           )}
           {groups.length > 0 && (
             <ol className="offers appliance-groups">
-              {groups.map(({ group, costCents }) => {
+              {split.rest.map(({ group, costCents }) => {
                 const first = group.cycles[0]!.start;
                 const appliance = named ? groupAppliance(group, named.byCycle) : null;
                 const kind = groupLoadKind(group);
@@ -755,6 +777,72 @@ export function DayEvents({ energy }: { energy: HouseholdEnergy }) {
                   </li>
                 );
               })}
+              {small && (
+                <li className="offer small-consumption">
+                  <div className="offer-head">
+                    <div>
+                      <strong>{texts.smallTitle}</strong>
+                      <span className="hint">{texts.unreliable}</span>
+                    </div>
+                    <p className="compare-amount has-info">
+                      {smallCostCents === null
+                        ? formatKwh(small.energyWh, 2)
+                        : formatDayCost(smallCostCents)}
+                      <span>{texts.inTheDay}</span>
+                      {smallCostCents === 0 && (
+                        <InfoTip text={texts.underACent(formatKwh(small.energyWh, 2))} inline />
+                      )}
+                    </p>
+                  </div>
+                  <p className="offer-price-line">
+                    {texts.smallCount(small.cycles.length, small.night)}
+                    {smallCostCents !== null && ` · ${formatKwh(small.energyWh, 2)}`}
+                  </p>
+                  <p className="hint">{texts.smallHint}</p>
+                  <details className="adjust group-cycles">
+                    <summary>{texts.smallShowEach(small.cycles.length)}</summary>
+                    <ol>
+                      {small.cycles.map((cycle) => (
+                        <li key={cycle.start}>
+                          {texts.smallRow(
+                            formatLisbonTime(cycle.start),
+                            formatDuration(cycle.durationS),
+                            cycle.pulses
+                              ? texts.pulsing(formatPower(cycle.powerW230))
+                              : formatPower(cycle.powerW230),
+                            formatKwh(cycle.energyWh, 2),
+                          )}
+                          <CycleCheckNote check={check?.byCycle.get(cycle.start)} />
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                  {named && (
+                    <div className="small-name">
+                      {small.groups.map((group) => {
+                        const first = group.cycles[0]!.start;
+                        return naming === first ? (
+                          <NameGroup
+                            key={first}
+                            group={group}
+                            current={null}
+                            onDone={() => setNaming(null)}
+                          />
+                        ) : (
+                          <button
+                            key={first}
+                            type="button"
+                            className="link-button"
+                            onClick={() => setNaming(first)}
+                          >
+                            {texts.smallNameIt(groupPower(group), group.count)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </li>
+              )}
             </ol>
           )}
           {check && check.missed.length > 0 && (
