@@ -123,6 +123,21 @@ export const appliancesTexts = {
       'Um aparelho que muda de fase sem desligar (máquina de lavar: aquecimento, depois motor) aparece com as potências de cada fase (2,00 kW → 400 W). Um que liga e desliga a mesma potência a cada poucos segundos ou minutos (placa de indução, forno a manter a temperatura) aparece como um só uso, "aos pulsos", com a energia dos pulsos. Os ciclos que passam a meia-noite não entram.',
   },
   appliancesPage: {
+    summary: {
+      label: 'Resumo dos aparelhos',
+      loading: '…',
+      named: 'Aparelhos com nome',
+      namedHint: 'Dá nome a mais no «Ao segundo»',
+      none: 'Nenhum',
+      noneHint: 'Dá nome a um grupo no «Ao segundo»',
+      top: 'O que mais custa',
+      perMonth: (euros: string) => `${euros} por mês`,
+      noCost: '—',
+      all: 'Todos, por mês',
+      allHint: (days: number) => `Ao ritmo dos últimos ${days} ${days === 1 ? 'dia' : 'dias'}`,
+      empty: 'No vazio',
+      emptyHint: 'Se passares as máquinas para o vazio',
+    },
     intro:
       'O que cada aparelho reconhecido gasta e custa, e os valores ao segundo de um dia, onde dás nome aos aparelhos.',
     noShelly: 'Só com um Shelly no quadro: os aparelhos reconhecem-se pelos valores ao segundo.',

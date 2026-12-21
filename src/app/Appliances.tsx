@@ -9,12 +9,15 @@ import { t } from '../i18n/pt-PT';
 import { ConsumptionTabs } from './ConsumptionTabs';
 import { DayEvents } from './DayEvents';
 import { useHouseholdEnergy } from './household-energy';
+import { AppliancesSummary } from './AppliancesSummary';
 import { RecentAppliances } from './RecentAppliances';
+import { useRecentAppliances } from './use-recent-appliances';
 
 const texts = t.appliancesPage;
 
 export function Appliances() {
   const energy = useHouseholdEnergy();
+  const recent = useRecentAppliances(energy);
   return (
     <>
       <h1>{t.consumption.title}</h1>
@@ -25,7 +28,8 @@ export function Appliances() {
       </p>
       {energy.error && <p className="error">{energy.error}</p>}
       {!energy.error && !energy.houseShelly && energy.meters !== null && <p>{texts.noShelly}</p>}
-      <RecentAppliances energy={energy} />
+      {energy.houseShelly && <AppliancesSummary energy={energy} recent={recent} />}
+      <RecentAppliances energy={energy} state={recent} />
       <DayEvents energy={energy} />
     </>
   );

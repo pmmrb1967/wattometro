@@ -25,6 +25,8 @@ const ICONS = {
   ],
   // A price tag, as the menu's Tarifários
   tag: ['M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', 'M7.5 7.5h.01'],
+  // A plug
+  plug: ['M9 2v5M15 2v5', 'M6 7h12v4a6 6 0 0 1-12 0z', 'M12 17v5'],
   // Lightning bolt
   bolt: ['M13 2 4 14h7l-1 8 9-12h-7z'],
   // A line with a spike
