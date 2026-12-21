@@ -7,7 +7,7 @@
  * installation.ts), the forecast leaves the temperature out.
  */
 import { CardTitle } from '../components/CardTitle';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { HowItWorks } from '../components/HowItWorks';
 import { t } from '../i18n/pt-PT';
@@ -16,58 +16,26 @@ import type { Tariff } from '../domain/tariff';
 import { formatCents, formatWholeEuros, parsePtAmount } from '../lib/money';
 import { formatLocalDate, lisbonToday } from '../lib/time';
 import { formatCelsius, formatKwh } from '../lib/units';
-import type { ChosenForecast } from '../ml/bill-forecast';
-import { currentMonthForecast } from '../ml/month-forecast';
 import { fetchBudget, saveBudget } from './api';
 import type { HouseholdEnergy } from './household-energy';
 import { failureText, useSession } from './session';
 import { StatusLine, type Status } from './StatusLine';
-import { useWeather, type Weather } from './use-weather';
+import { monthName, useBillForecast, type ForecastResult } from './use-bill-forecast';
 
 const texts = t.forecast;
 
-interface ForecastResult extends ChosenForecast {
-  weather: Weather;
-}
-
-/** The forecast of the current month; undefined while loading, null without enough data. */
-function useBillForecast(energy: HouseholdEnergy): ForecastResult | null | undefined {
-  const [today] = useState(lisbonToday);
-  const weather = useWeather(today);
-  const { quarters, tariffs, tariffsFailed } = energy;
-  return useMemo(() => {
-    if (!quarters || !weather || (tariffs === null && !tariffsFailed)) return undefined;
-    const chosen = currentMonthForecast(quarters, tariffs, weather.daily, today);
-    return chosen ? { ...chosen, weather } : null;
-  }, [quarters, tariffs, tariffsFailed, weather, today]);
-}
-
-const MONTH_NAME = new Intl.DateTimeFormat('pt-PT', { month: 'long', timeZone: 'UTC' });
-const monthName = (month: string) => MONTH_NAME.format(new Date(`${month}-15T12:00:00Z`));
-
-/** The main figure and its likely range, in euros (or kWh without a tariff). */
+/**
+ * The forecast's likely range and its energy. The figure and what was spent so
+ * far are on the page's summary card (ConsumptionSummary.tsx).
+ */
 function Headline({ result }: { result: ForecastResult }) {
   const { forecast, range } = result;
   const money = forecast.costCents !== null;
   const format = (value: number) => (money ? formatWholeEuros(value) : formatKwh(value, 0));
   return (
     <>
-      <p className="big">{format(forecast.costCents ?? forecast.totalWh)}</p>
       {range && <p>{texts.range(format(range.low), format(range.high))}</p>}
-      <dl className="stats">
-        <div>
-          <dt>{texts.spent(forecast.knownDays)}</dt>
-          <dd>
-            {forecast.spentCents !== null
-              ? formatCents(forecast.spentCents)
-              : formatKwh(forecast.knownWh, 0)}
-          </dd>
-        </div>
-        <div>
-          <dt>{texts.energy}</dt>
-          <dd>{formatKwh(forecast.totalWh, 0)}</dd>
-        </div>
-      </dl>
+      {money && <p>{texts.energyLine(formatKwh(forecast.totalWh, 0))}</p>}
     </>
   );
 }
@@ -199,9 +167,14 @@ function BudgetLine({ result, tariff }: { result: ForecastResult; tariff: Tariff
   );
 }
 
-/** The forecast with how it was made, for the "Consumo" page. */
-export function BillForecastDetail({ energy }: { energy: HouseholdEnergy }) {
-  const result = useBillForecast(energy);
+/** The forecast with how it was made, for the "Consumo" page (useBillForecast there). */
+export function BillForecastDetail({
+  energy,
+  result,
+}: {
+  energy: HouseholdEnergy;
+  result: ForecastResult | null | undefined;
+}) {
   if (result === undefined) {
     return (
       <section className="card" id="previsao">

@@ -7,7 +7,13 @@ import { CardTitle } from '../components/CardTitle';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type { Periods } from '../domain/consumption';
-import { baseloadCost, monthlyBaseload, nightlyBaseload, recentBaseload } from '../domain/baseload';
+import {
+  baseloadCost,
+  monthlyBaseload,
+  nightlyBaseload,
+  recentBaseload,
+  type MonthBaseload,
+} from '../domain/baseload';
 import type { Tariff } from '../domain/tariff';
 import { HowItWorks } from '../components/HowItWorks';
 import { AlwaysOn } from './AlwaysOn';
@@ -15,8 +21,11 @@ import { t } from '../i18n/pt-PT';
 import { formatCents } from '../lib/money';
 import { formatKwh, formatPower } from '../lib/units';
 import { AnomalyList } from './Anomalies';
+import { useAnomalies } from './use-anomalies';
 import { BillForecastDetail } from './BillForecast';
+import { useBillForecast } from './use-bill-forecast';
 import { ConsumptionCharts } from './ConsumptionCharts';
+import { ConsumptionSummary, type BaseloadSummary } from './ConsumptionSummary';
 import { ConsumptionTabs } from './ConsumptionTabs';
 import { lastYear, useHouseholdEnergy } from './household-energy';
 import { HOUSE_METER, shellySeriesName } from './meters';
@@ -32,22 +41,35 @@ const MONTH = new Intl.DateTimeFormat('pt-PT', { month: 'short', timeZone: 'UTC'
 const monthLabel = (month: string) =>
   `${MONTH.format(new Date(`${month}-15T12:00:00Z`))} ${month.slice(0, 4)}`;
 
+interface BaseloadFigures extends BaseloadSummary {
+  months: MonthBaseload[];
+}
+
+/** The baseload of the quarters shown: for the summary card and the section. */
+function useBaseload(quarters: Quarters | null, tariff: Tariff | null): BaseloadFigures {
+  const nights = useMemo(() => (quarters ? nightlyBaseload(quarters) : []), [quarters]);
+  return useMemo(() => {
+    const recent = recentBaseload(nights);
+    return {
+      recent,
+      months: monthlyBaseload(nights),
+      cost: recent && tariff && quarters ? baseloadCost(recent.watts, quarters, tariff) : null,
+    };
+  }, [nights, quarters, tariff]);
+}
+
 function Baseload({
+  baseload,
   quarters,
   tariff,
   eredes,
 }: {
+  baseload: BaseloadFigures;
   quarters: Quarters;
   tariff: Tariff | null;
   eredes: boolean;
 }) {
-  const nights = useMemo(() => nightlyBaseload(quarters), [quarters]);
-  const recent = recentBaseload(nights);
-  const months = useMemo(() => monthlyBaseload(nights), [nights]);
-  const cost = useMemo(
-    () => (recent && tariff ? baseloadCost(recent.watts, quarters, tariff) : null),
-    [recent, quarters, tariff],
-  );
+  const { recent, months, cost } = baseload;
   if (!recent) {
     return (
       <section className="card">
@@ -60,8 +82,6 @@ function Baseload({
   return (
     <section className="card form" id="consumo-base">
       <CardTitle title={texts.baseload.title} info={texts.baseload.intro} />
-      <p className="big">{formatPower(recent.watts)}</p>
-      <p className="hint">{texts.baseload.recent(recent.nights)}</p>
       {cost ? (
         <p>{texts.baseload.cost(formatCents(cost.annualCents), formatKwh(cost.annualWh, 0))}</p>
       ) : (
@@ -91,6 +111,7 @@ function Baseload({
       )}
       <HowItWorks>
         <ul className="hint caveats">
+          <li>{texts.baseload.recent(recent.nights)}</li>
           <li>{texts.baseload.method}</li>
           {eredes && <li>{texts.baseload.eredesNote}</li>}
           {cost && <li>{texts.baseload.costNote}</li>}
@@ -113,6 +134,9 @@ export function Consumption() {
         : null,
     [tariff],
   );
+  const forecast = useBillForecast(energy);
+  const anomalies = useAnomalies(energy);
+  const baseload = useBaseload(quarters, tariff ?? null);
   const header = (
     <>
       <h1>{texts.title}</h1>
@@ -158,8 +182,15 @@ export function Consumption() {
       {!quarters && <p className="hint">{t.loading}</p>}
       {quarters && (
         <>
-          <BillForecastDetail energy={energy} />
+          <ConsumptionSummary
+            forecast={forecast}
+            baseload={baseload}
+            quarters={quarters}
+            anomalies={anomalies}
+          />
+          <BillForecastDetail energy={energy} result={forecast} />
           <Baseload
+            baseload={baseload}
             quarters={quarters}
             tariff={tariff ?? null}
             eredes={meter === 'eredes' || meter === HOUSE_METER}
@@ -172,7 +203,7 @@ export function Consumption() {
             shellyName={shellySeriesName(energy.houseShelly, energy.devices)}
             periods={periods}
           />
-          <AnomalyList energy={energy} />
+          <AnomalyList anomalies={anomalies} />
           {energy.compare && (
             <Reconciliation
               compare={energy.compare}

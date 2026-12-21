@@ -199,3 +199,18 @@ export function hourlyProfile(
     }),
   );
 }
+
+/**
+ * The energy of some quarter hours and the mean of a day: the total over the
+ * days they cover (96 quarters a day; at least one day), for the summary of
+ * "Consumo".
+ */
+export function yearTotals(quarters: readonly { energyWh: Wh }[]): {
+  totalWh: Wh;
+  perDayWh: Wh;
+  days: number;
+} {
+  const totalWh = quarters.reduce((sum, quarter) => sum + quarter.energyWh, 0);
+  const days = Math.max(1, Math.round(quarters.length / 96));
+  return { totalWh, perDayWh: Math.round(totalWh / days), days };
+}

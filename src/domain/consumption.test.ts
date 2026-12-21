@@ -12,6 +12,7 @@ import {
   quartersByDay,
   weekDates,
   weekdayOf,
+  yearTotals,
 } from './consumption';
 
 const QUARTER = 900;
@@ -173,5 +174,25 @@ describe('busiestHours', () => {
     const flat = Array.from({ length: 24 }, (_, hour) => (hour === 8 ? 300 : 100));
     expect(busiestHours([flat, empty])).toMatchObject({ busiest: 6 });
     expect(busiestHours([empty])).toBeNull();
+  });
+});
+
+describe('yearTotals', () => {
+  it('sums the quarters and averages over the days they cover', () => {
+    // Two days of 96 quarters at 10 Wh and 20 Wh: 960 + 1920 Wh.
+    const quarters = [
+      ...Array.from({ length: 96 }, () => ({ energyWh: 10 })),
+      ...Array.from({ length: 96 }, () => ({ energyWh: 20 })),
+    ];
+    expect(yearTotals(quarters)).toEqual({ totalWh: 2880, perDayWh: 1440, days: 2 });
+  });
+
+  it('counts at least one day', () => {
+    expect(yearTotals([{ energyWh: 7 }, { energyWh: 8 }])).toEqual({
+      totalWh: 15,
+      perDayWh: 15,
+      days: 1,
+    });
+    expect(yearTotals([])).toEqual({ totalWh: 0, perDayWh: 0, days: 1 });
   });
 });

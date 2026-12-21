@@ -9,6 +9,27 @@ export const consumptionTexts = {
       appliances: 'Aparelhos',
     },
     title: 'Consumo',
+    summary: {
+      label: 'Resumo do consumo',
+      forecastTitle: 'Fatura prevista',
+      forecastNotEnough: 'Sem dados suficientes',
+      forecastSpent: (amount: string, days: number) =>
+        `Já gastaste ${amount} em ${days} ${days === 1 ? 'dia' : 'dias'}`,
+      baseloadYear: (euros: string) => `Cerca de ${euros} por ano`,
+      baseloadNights: (nights: number) =>
+        `Típico de ${nights} ${nights === 1 ? 'noite' : 'noites'}`,
+      baseloadNone: 'Ainda sem noites',
+      yearTitle: 'Últimos 12 meses',
+      perDay: (kwh: string) => `${kwh} por dia, em média`,
+      fewDays: (days: number, kwh: string) =>
+        `Só ${days} ${days === 1 ? 'dia' : 'dias'} com dados: ${kwh} por dia`,
+      unusualTitle: 'Dias fora do habitual',
+      unusualCount: (count: number) => `${count} ${count === 1 ? 'dia' : 'dias'}`,
+      unusualNone: 'Nenhum',
+      unusualLatest: (day: string) => `O último: ${day}`,
+      unusualNoneHint: (days: number) => `Nos últimos ${days} dias`,
+      loading: '…',
+    },
     intro:
       'O que a tua casa gastou nos últimos 12 meses, a partir do ficheiro da E-Redes ou do Shelly.',
     baseload: {

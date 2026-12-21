@@ -5,47 +5,23 @@
  * installation follows the weather (use-weather.ts).
  */
 import { CardTitle } from '../components/CardTitle';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { addDays } from '../domain/consumption';
 import { anomalyFacts } from '../ai/tools/energy-tools';
 import { HowItWorks } from '../components/HowItWorks';
 import { t } from '../i18n/pt-PT';
 import { formatCents } from '../lib/money';
-import { lisbonToday, type LocalDate } from '../lib/time';
+import { lisbonToday } from '../lib/time';
 import { formatKwh } from '../lib/units';
-import {
-  RECENT_ANOMALY_DAYS,
-  recentAnomalies,
-  REFERENCE_DAYS,
-  type Anomaly,
-} from '../ml/anomalies';
+import { RECENT_ANOMALY_DAYS, REFERENCE_DAYS, type Anomaly } from '../ml/anomalies';
 import { ExplainButton } from './Explain';
-import { useWeather } from './use-weather';
+import { dayLabel, useAnomalies } from './use-anomalies';
 import type { HouseholdEnergy } from './household-energy';
 
 const texts = t.anomalies;
 const LIST_DAYS = RECENT_ANOMALY_DAYS;
 const MAX_LISTED = 10;
-
-const DAY = new Intl.DateTimeFormat('pt-PT', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
-const dayLabel = (date: LocalDate) => DAY.format(new Date(`${date}T12:00:00Z`));
-
-/** The unusual days of the last LIST_DAYS, newest first; undefined while loading. */
-function useAnomalies(energy: HouseholdEnergy): Anomaly[] | undefined {
-  const [today] = useState(lisbonToday);
-  const weather = useWeather(today);
-  const { quarters, tariff } = energy;
-  return useMemo(() => {
-    if (!quarters || !weather || tariff === undefined) return undefined;
-    return recentAnomalies(quarters, tariff, weather.daily, today);
-  }, [quarters, tariff, weather, today]);
-}
 
 /** "Sobretudo das 19 h às 22 h.", "… da meia-noite às 7 h.", or the whole day. */
 function spanText(span: NonNullable<Anomaly['span']>): string {
@@ -94,9 +70,8 @@ export function AnomalyCard({ energy }: { energy: HouseholdEnergy }) {
   );
 }
 
-/** "Consumo": the recent unusual days and how they are found. */
-export function AnomalyList({ energy }: { energy: HouseholdEnergy }) {
-  const anomalies = useAnomalies(energy);
+/** "Consumo": the recent unusual days and how they are found (useAnomalies there). */
+export function AnomalyList({ anomalies }: { anomalies: Anomaly[] | undefined }) {
   const [open, setOpen] = useState(false);
   if (anomalies === undefined) return null;
   // The latest day at first; the others on request.

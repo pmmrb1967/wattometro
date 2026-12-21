@@ -175,7 +175,7 @@ export function ConsumptionCharts({
 
   return (
     <>
-      <section className="card form">
+      <section className="card form" id="consumo-grafico">
         <h2>{texts.title}</h2>
         <div className="segmented" role="group" aria-label={texts.title}>
           {VIEWS.map((item) => (

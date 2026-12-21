@@ -163,8 +163,7 @@ export const homeTexts = {
     intro:
       'Quanto vai custar a eletricidade deste mês: o que já gastaste mais uma previsão dos dias que faltam, com o teu tarifário.',
     range: (low: string, high: string) => `Provavelmente entre ${low} e ${high}.`,
-    spent: (days: number) => `Já gasto (${days} ${days === 1 ? 'dia' : 'dias'})`,
-    energy: 'Energia prevista no mês',
+    energyLine: (kwh: string) => `Energia prevista no mês: ${kwh}.`,
     spentSoFar: (amount: string, days: number) =>
       `Já gastaste ${amount} em ${days} ${days === 1 ? 'dia' : 'dias'}.`,
     notEnough:
