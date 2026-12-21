@@ -36,6 +36,7 @@ import {
 import { tariffOn, type Tariff } from '../domain/tariff';
 import { isHouseMeter } from '../domain/device-role';
 import { HowItWorks } from '../components/HowItWorks';
+import { SummaryCard, SummaryCards } from '../components/SummaryCards';
 import { AddShellyLink } from './AddShellyLink';
 import { PageTabs } from './PageTabs';
 import { PowerDayChart } from './PowerDayChart';
@@ -211,16 +212,14 @@ function ChangeSteps() {
   );
 }
 
-/** The verdict, its reason behind an (i), and on the right what it is worth a year. */
+/** The verdict and its reason behind an (i); what it is worth a year is on the summary card. */
 function VerdictRow({
   verdict,
   why,
-  amount,
   error = false,
 }: {
   verdict: string;
   why: string;
-  amount?: string | null;
   error?: boolean;
 }) {
   return (
@@ -229,47 +228,59 @@ function VerdictRow({
         {verdict}
         <InfoTip text={why} inline />
       </p>
-      {amount && (
-        <p className="verdict-amount has-info success">
-          {texts.saving(amount)}
-          <InfoTip text={texts.savingHint} inline />
-        </p>
-      )}
     </div>
   );
+}
+
+/**
+ * What lowering to `targetVa` saves a year on the fixed term: with the price
+ * typed, or else the ERSE offer's with the same fixed term as the contract.
+ * `loading` while the offers come.
+ */
+function savingOf(
+  tariff: Tariff,
+  targetVa: number,
+  offers: Offer[] | null | 'none',
+  typed: string,
+): {
+  loading: boolean;
+  match: ReturnType<typeof offerFixedPerDay>;
+  typedPrice: MicroEuros | null;
+  cents: number | null;
+} {
+  if (offers === null) return { loading: true, match: null, typedPrice: null, cents: null };
+  const match = offers === 'none' ? null : offerFixedPerDay(offers, tariff, targetVa);
+  const typedPrice: MicroEuros | null = typed.trim() === '' ? null : parsePtPrice(typed);
+  const price = typedPrice ?? match?.fixedPerDay ?? null;
+  const cents =
+    price === null
+      ? null
+      : annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay) -
+        annualFixedCents(tariff, targetVa, price);
+  return { loading: false, match, typedPrice, cents };
 }
 
 function Saving({
   tariff,
   targetVa,
   offers,
+  typed,
+  onType,
 }: {
   tariff: Tariff;
   targetVa: number;
   offers: Offer[] | null | 'none';
+  typed: string;
+  onType: (typed: string) => void;
 }) {
-  const [typed, setTyped] = useState('');
-
   const verdict = texts.verdictLower(formatKva(tariff.powerVa), formatKva(targetVa));
-  if (offers === null) {
+  const { loading, match, typedPrice, cents } = savingOf(tariff, targetVa, offers, typed);
+  if (loading) {
     return <VerdictRow verdict={verdict} why={texts.verdictLowerWhy} />;
   }
-  const match = offers === 'none' ? null : offerFixedPerDay(offers, tariff, targetVa);
-  const typedPrice: MicroEuros | null = typed.trim() === '' ? null : parsePtPrice(typed);
-  const price = typedPrice ?? match?.fixedPerDay ?? null;
-  const saving =
-    price === null
-      ? null
-      : annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay) -
-        annualFixedCents(tariff, targetVa, price);
-
   return (
     <div className="form">
-      <VerdictRow
-        verdict={verdict}
-        why={texts.verdictLowerWhy}
-        amount={saving === null ? null : formatCents(saving)}
-      />
+      <VerdictRow verdict={verdict} why={texts.verdictLowerWhy} />
       {tariff.powerVa > VAT_POWER_LIMIT_VA && targetVa <= VAT_POWER_LIMIT_VA && (
         <p className="hint">{texts.vatNote}</p>
       )}
@@ -287,37 +298,40 @@ function Saving({
             autoComplete="off"
             value={typed}
             placeholder={match ? microToPtInput(match.fixedPerDay) : '0,0000'}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => onType(event.target.value)}
           />
         </label>
+        {/* The answer next to the field typed in (the summary card follows it too). */}
+        {typedPrice !== null && cents !== null && (
+          <p className="success">{texts.typedSaving(formatCents(cents))}</p>
+        )}
       </details>
     </div>
   );
 }
 
-function RecommendationSection({
-  meter,
-  from,
-  to,
-  tariff,
-  season,
-}: {
-  season: SeasonWarning | null;
-  meter: MeterData;
-  from: number;
-  to: number;
-  tariff: Tariff | null;
-}) {
+/** The recommended tier, worked out once for the summary card and the section. */
+interface RecommendationState {
+  recommendation: Recommendation | null;
+  failed: boolean;
+}
+
+function useRecommendation(
+  meter: MeterData | undefined,
+  from: number,
+  to: number,
+  margin: number,
+  enabled: boolean,
+): RecommendationState {
   const { signOut } = useSession();
-  const offers = useOffers();
-  const [margin, setMargin] = useState(DEFAULT_MARGIN_PCT);
   const [result, setResult] = useState<{ key: string; recommendation: Recommendation } | null>(
     null,
   );
   const [failed, setFailed] = useState(false);
-  const key = `${meter.meter}:${margin}:${from}`;
+  const key = meter ? `${meter.meter}:${margin}:${from}` : '';
 
   useEffect(() => {
+    if (!meter || !enabled) return;
     let active = true;
     void recommendTier({
       peak: peakOf(meter),
@@ -342,22 +356,38 @@ function RecommendationSection({
     return () => {
       active = false;
     };
-  }, [key, meter, margin, from, to, signOut]);
+  }, [key, meter, margin, from, to, enabled, signOut]);
 
-  const recommendation = result?.key === key ? result.recommendation : null;
+  return { recommendation: result?.key === key ? result.recommendation : null, failed };
+}
+
+function RecommendationSection({
+  tariff,
+  season,
+  state,
+  offers,
+  margin,
+  onMargin,
+  typed,
+  onType,
+}: {
+  season: SeasonWarning | null;
+  tariff: Tariff | null;
+  state: RecommendationState;
+  offers: Offer[] | null | 'none';
+  margin: number;
+  onMargin: (margin: number) => void;
+  typed: string;
+  onType: (typed: string) => void;
+}) {
+  const { recommendation, failed } = state;
   const recommendedVa = recommendation?.recommendedVa ?? null;
   const estimated =
     recommendation?.evaluations.reduce((sum, e) => sum + e.estimatedMinutes, 0) ?? 0;
 
   return (
-    <section className="card">
+    <section className="card" id="recomendacao">
       <h2>{texts.recommended}</h2>
-      {meter.apparentMaxVa !== null && meter.activeMaxW !== null && (
-        <p className="has-info">
-          {texts.peakLine(formatKva(meter.apparentMaxVa), formatPower(meter.activeMaxW))}
-          <InfoTip text={texts.peakInfo} inline />
-        </p>
-      )}
       {!tariff && (
         <p className="hint">
           <Link to="/definicoes#tarifario">{texts.noTariff}</Link>
@@ -370,10 +400,14 @@ function RecommendationSection({
         <>
           {recommendedVa === null ? (
             <p className="error">{texts.tooHigh}</p>
-          ) : !tariff ? (
-            <p className="big">{formatKva(recommendedVa)}</p>
-          ) : recommendedVa < tariff.powerVa ? (
-            <Saving tariff={tariff} targetVa={recommendedVa} offers={offers} />
+          ) : !tariff ? null : recommendedVa < tariff.powerVa ? (
+            <Saving
+              tariff={tariff}
+              targetVa={recommendedVa}
+              offers={offers}
+              typed={typed}
+              onType={onType}
+            />
           ) : recommendedVa === tariff.powerVa ? (
             <VerdictRow
               verdict={texts.verdictSame(formatKva(tariff.powerVa))}
@@ -453,7 +487,7 @@ function RecommendationSection({
             max={50}
             value={margin}
             onChange={(event) =>
-              setMargin(Math.min(50, Math.max(0, Math.floor(Number(event.target.value)) || 0)))
+              onMargin(Math.min(50, Math.max(0, Math.floor(Number(event.target.value)) || 0)))
             }
           />
           <span className="hint">{texts.marginHint}</span>
@@ -469,24 +503,21 @@ type NearTripState =
   | { kind: 'truncated' }
   | { kind: 'done'; episodes: NearTripEpisode[]; estimatedMinutes: number };
 
-function NearTripSection({
-  meter,
-  from,
-  to,
-  contractVa,
-}: {
-  meter: MeterData;
-  from: number;
-  to: number;
-  contractVa: number;
-}) {
-  const nearTexts = texts.nearTrip;
+/** Since `from`, the times the meter started counting towards a cut at the contract. */
+function useNearTrip(
+  meter: MeterData | undefined,
+  from: number,
+  to: number,
+  contractVa: number | null,
+  enabled: boolean,
+): NearTripState {
   const { signOut } = useSession();
-  const threshold = tripThreshold(contractVa, 0, SINGLE_PHASE);
-  const key = `${meter.meter}:${contractVa}:${from}`;
+  const threshold = contractVa === null ? null : tripThreshold(contractVa, 0, SINGLE_PHASE);
+  const key = meter && contractVa !== null ? `${meter.meter}:${contractVa}:${from}` : '';
   const [result, setResult] = useState<{ key: string; state: NearTripState } | null>(null);
 
   useEffect(() => {
+    if (!meter || contractVa === null || threshold === null || !enabled) return;
     let active = true;
     const done = (state: NearTripState) => {
       if (active) setResult({ key, state });
@@ -516,25 +547,38 @@ function NearTripSection({
     return () => {
       active = false;
     };
-  }, [key, meter, from, to, threshold, contractVa, signOut]);
+  }, [key, meter, from, to, threshold, contractVa, enabled, signOut]);
 
-  const state: NearTripState = result?.key === key ? result.state : { kind: 'loading' };
-  const shown =
-    state.kind === 'done'
-      ? state.episodes
-          .filter((episode) => episode.tripped || episode.progressPct >= SHOWN_PROGRESS_PCT)
-          .sort((a, b) => b.start - a.start)
-      : [];
-  const closest =
-    state.kind === 'done' && state.episodes.length > 0
-      ? state.episodes.reduce((best, episode) =>
-          episode.progressPct > best.progressPct ? episode : best,
-        )
-      : null;
+  return result?.key === key ? result.state : { kind: 'loading' };
+}
+
+/** The episodes worth listing (newest first) and the closest to a cut. */
+function nearTripParts(state: NearTripState): {
+  shown: NearTripEpisode[];
+  closest: NearTripEpisode | null;
+} {
+  if (state.kind !== 'done') return { shown: [], closest: null };
+  return {
+    shown: state.episodes
+      .filter((episode) => episode.tripped || episode.progressPct >= SHOWN_PROGRESS_PCT)
+      .sort((a, b) => b.start - a.start),
+    closest:
+      state.episodes.length > 0
+        ? state.episodes.reduce((best, episode) =>
+            episode.progressPct > best.progressPct ? episode : best,
+          )
+        : null,
+  };
+}
+
+function NearTripSection({ state, contractVa }: { state: NearTripState; contractVa: number }) {
+  const nearTexts = texts.nearTrip;
+  const threshold = tripThreshold(contractVa, 0, SINGLE_PHASE);
+  const { shown, closest } = nearTripParts(state);
   const columns = nearTexts.columns;
 
   return (
-    <section className="card">
+    <section className="card" id="perto-do-corte">
       <CardTitle
         title={nearTexts.title}
         info={nearTexts.intro(formatKva(threshold), formatKva(contractVa))}
@@ -672,6 +716,116 @@ function TopSection({ meter, tariff }: { meter: MeterData; tariff: Tariff | null
   );
 }
 
+/**
+ * The cards at the top of "Recomendação": the tier to have and what it saves,
+ * the contract and where the meter starts counting, the highest peak and the
+ * times close to a cut, each a link to the detail.
+ */
+function PowerSummary({
+  meter,
+  tariff,
+  state,
+  saving,
+  nearTrip,
+}: {
+  meter: MeterData;
+  tariff: Tariff | null;
+  state: RecommendationState;
+  saving: number | null;
+  nearTrip: NearTripState;
+}) {
+  const summary = texts.summary;
+  const recommendedVa = state.recommendation?.recommendedVa;
+  const recommendedCard = () => {
+    if (state.failed) return { value: summary.unavailable, detail: null, tone: 'neutral' as const };
+    if (!state.recommendation)
+      return { value: summary.loading, detail: null, tone: 'neutral' as const };
+    if (recommendedVa === null || recommendedVa === undefined) {
+      return { value: summary.tooHigh, detail: null, tone: 'attention' as const };
+    }
+    const value = formatKva(recommendedVa);
+    if (!tariff) return { value, detail: null, tone: 'neutral' as const };
+    if (recommendedVa < tariff.powerVa) {
+      return {
+        value,
+        detail: saving !== null && saving > 0 ? summary.saves(formatCents(saving)) : summary.lower,
+        tone: 'saving' as const,
+      };
+    }
+    if (recommendedVa === tariff.powerVa) {
+      return { value, detail: summary.same, tone: 'neutral' as const };
+    }
+    return { value, detail: summary.higher, tone: 'attention' as const };
+  };
+  const recommended = recommendedCard();
+  const { shown, closest } = nearTripParts(nearTrip);
+  const tripped = shown.some((episode) => episode.tripped);
+  return (
+    <SummaryCards label={summary.label}>
+      <SummaryCard
+        icon="target"
+        label={texts.recommended}
+        value={recommended.value}
+        detail={recommended.detail}
+        tone={recommended.tone}
+        to="/potencia#recomendacao"
+      />
+      {tariff ? (
+        <SummaryCard
+          icon="bolt"
+          label={summary.contract}
+          value={formatKva(tariff.powerVa)}
+          detail={summary.counts(formatKva(tripThreshold(tariff.powerVa, 0, SINGLE_PHASE)))}
+          to="/potencia/corte"
+        />
+      ) : (
+        <SummaryCard
+          icon="bolt"
+          label={summary.contract}
+          value={summary.noContract}
+          detail={summary.noContractHint}
+          to="/definicoes#tarifario"
+        />
+      )}
+      <SummaryCard
+        icon="peak"
+        label={summary.peak}
+        value={meter.apparentMaxVa === null ? summary.none : formatKva(meter.apparentMaxVa)}
+        detail={
+          meter.activeMaxW === null ? null : summary.peakActive(formatPower(meter.activeMaxW))
+        }
+        to="/potencia/picos"
+      />
+      {tariff && (
+        <SummaryCard
+          icon="unusual"
+          label={texts.nearTrip.title}
+          value={
+            nearTrip.kind === 'loading'
+              ? summary.loading
+              : nearTrip.kind === 'done'
+                ? shown.length === 0
+                  ? summary.nearNone
+                  : summary.nearCount(shown.length)
+                : summary.unavailable
+          }
+          detail={
+            nearTrip.kind !== 'done'
+              ? null
+              : tripped
+                ? summary.nearTripped
+                : closest
+                  ? summary.nearClosest(closest.progressPct)
+                  : summary.nearFar
+          }
+          tone={shown.length > 0 ? 'attention' : 'neutral'}
+          to="/potencia#perto-do-corte"
+        />
+      )}
+    </SummaryCards>
+  );
+}
+
 /** The page's views: its tabs, each at its own address. */
 export type PowerView = 'recommendation' | 'peaks' | 'trip';
 
@@ -737,6 +891,19 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
   }, [days, meter, eredes, shellyQuarters]);
   const season = rows && meter ? seasonWarning(rows) : null;
 
+  // Worked out once for the summary cards and the sections of "Recomendação".
+  const recommending = view === 'recommendation';
+  const offers = useOffers();
+  const [margin, setMargin] = useState(DEFAULT_MARGIN_PCT);
+  const [typed, setTyped] = useState('');
+  const recommendation = useRecommendation(meter, from, now, margin, recommending);
+  const nearTrip = useNearTrip(meter, nearFrom, now, tariff?.powerVa ?? null, recommending);
+  const recommendedVa = recommendation.recommendation?.recommendedVa ?? null;
+  const saving =
+    tariff && recommendedVa !== null && recommendedVa < tariff.powerVa
+      ? savingOf(tariff, recommendedVa, offers, typed).cents
+      : null;
+
   const header = (
     <>
       <h1>{texts.title}</h1>
@@ -793,15 +960,25 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
       )}
       {ready && meter && view === 'recommendation' && (
         <>
-          <RecommendationSection
+          <PowerSummary
             meter={meter}
-            from={from}
-            to={now}
+            tariff={tariff}
+            state={recommendation}
+            saving={saving}
+            nearTrip={nearTrip}
+          />
+          <RecommendationSection
             tariff={tariff}
             season={season}
+            state={recommendation}
+            offers={offers}
+            margin={margin}
+            onMargin={setMargin}
+            typed={typed}
+            onType={setTyped}
           />
           {tariff ? (
-            <NearTripSection meter={meter} from={nearFrom} to={now} contractVa={tariff.powerVa} />
+            <NearTripSection state={nearTrip} contractVa={tariff.powerVa} />
           ) : (
             <section className="card">
               <h2>{texts.nearTrip.title}</h2>
@@ -827,6 +1004,7 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
       <div className="page-how">
         <HowItWorks>
           <ul className="hint caveats">
+            {view === 'recommendation' && <li>{texts.peakInfo}</li>}
             {texts.caveats.map((caveat) => (
               <li key={caveat}>{caveat}</li>
             ))}

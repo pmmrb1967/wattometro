@@ -31,6 +31,28 @@ export const powerTexts = {
       trip: 'Como corta',
     },
     changeLink: 'Como mudar de potência',
+    summary: {
+      label: 'Resumo da potência',
+      loading: '…',
+      unavailable: 'Indisponível',
+      tooHigh: 'Acima dos escalões',
+      saves: (euros: string) => `Poupas ${euros} por ano`,
+      lower: 'Mais baixo do que o teu',
+      same: 'É o que tens',
+      higher: 'Acima do teu: o contador teria cortado',
+      contract: 'Potência contratada',
+      counts: (threshold: string) => `O contador só conta acima de ${threshold}`,
+      noContract: 'Sem tarifário',
+      noContractHint: 'Indica-o em Definições',
+      peak: 'Maior pico (1 s)',
+      peakActive: (kw: string) => `Potência ativa: ${kw}`,
+      none: '—',
+      nearNone: 'Nenhuma vez',
+      nearCount: (count: number) => `${count} ${count === 1 ? 'vez' : 'vezes'}`,
+      nearTripped: 'Teria cortado a luz',
+      nearClosest: (pct: number) => `Nos últimos 90 dias; no máximo ${pct} % do tempo de corte`,
+      nearFar: 'Nos últimos 90 dias',
+    },
     intro:
       'A potência contratada mais baixa que não teria cortado a luz no último ano. A app simula o contador da E-Redes com os dados do teu Shelly: segundo a segundo nos últimos 90 dias e, antes disso, com o pico de cada minuto.',
     meter: 'Contador',
@@ -41,8 +63,6 @@ export const powerTexts = {
     noTariff:
       'Indica o teu tarifário em Definições para comparar com a potência atual e calcular a poupança.',
     computing: 'A simular…',
-    peakLine: (kva: string, kw: string) =>
-      `O teu maior pico num segundo: ${kva} de potência aparente; a potência ativa chegou a ${kw}.`,
     peakInfo:
       'O contador compara com a potência contratada a potência aparente (kVA): o que os aparelhos pedem à rede. Os que têm motor ou transformador pedem mais do que a energia que gastam (a diferença é a potência não ativa), por isso o pico em kVA é maior do que em kW. Na fatura, a energia conta em kWh; a potência contratada escolhe-se pelo pico em kVA.',
     recommended: 'Escalão recomendado',
@@ -59,8 +79,8 @@ export const powerTexts = {
     adjustMargin: (pct: number) => `Ajustar a margem de segurança (${pct} %)`,
     otherPrice: 'Usar outro preço',
     tooHigh: 'Os picos ultrapassam o escalão mais alto em baixa tensão normal (41,4 kVA).',
-    saving: (euros: string) => `${euros}/ano`,
-    savingHint: 'Só o termo de potência, com IVA, durante 365 dias.',
+    typedSaving: (euros: string) =>
+      `Com este preço poupas ${euros} por ano (termo de potência, com IVA).`,
     priceFrom: (offer: string, supplier: string) =>
       `Preço a usar no escalão recomendado tirado da oferta “${offer}” (${supplier}) do simulador da ERSE, que tem o mesmo termo de potência que o teu contrato.`,
     priceLabel: (kva: string) => `Termo de potência a ${kva} (€/dia, sem IVA)`,

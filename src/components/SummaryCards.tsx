@@ -17,6 +17,16 @@ const ICONS = {
   night: ['M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z'],
   // Bar chart
   chart: ['M3 21h18', 'M6 17v-5', 'M10.5 17V7', 'M15 17v-7', 'M19.5 17V4'],
+  // A target: the tier to have
+  target: [
+    'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+    'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+    'M12 12h.01',
+  ],
+  // Lightning bolt
+  bolt: ['M13 2 4 14h7l-1 8 9-12h-7z'],
+  // A line with a spike
+  peak: ['M2 18h5l3-12 4 16 3-8h5'],
   // A day on a calendar with a mark
   unusual: ['M4 5h16v16H4z', 'M4 9h16', 'M8 3v4M16 3v4', 'M12 12v4M12 18.5h.01'],
 } as const;
