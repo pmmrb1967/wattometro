@@ -1195,10 +1195,19 @@ a.action:hover::after {
   margin-top: 20px;
 }
 
+/* An odd one out takes the whole row, not half of it. */
+.summary-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 @media (min-width: 560px) {
   .summary-cards {
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 10px;
+  }
+
+  .summary-card:last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 
@@ -3256,15 +3265,6 @@ a.button-link {
 .compare-current {
   display: grid;
   gap: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.compare-current h2 {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 700;
-  color: var(--muted);
 }
 
 .compare-current p {

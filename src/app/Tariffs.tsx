@@ -30,7 +30,13 @@ import { dynamicAdjust, indexedKind, profileEffect, type ProfileEffect } from '.
 import type { OmieFile } from '../domain/omie';
 import { HowItWorks } from '../components/HowItWorks';
 import { t } from '../i18n/pt-PT';
-import { formatCents, formatPricePerDay, formatPricePerKwh, omieToMicro } from '../lib/money';
+import {
+  formatCents,
+  formatWholeEuros,
+  formatPricePerDay,
+  formatPricePerKwh,
+  omieToMicro,
+} from '../lib/money';
 import { formatLocalDate, lisbonToday, type LocalDate } from '../lib/time';
 import { formatKva, formatKwh } from '../lib/units';
 import { fetchOffers, fetchOmie } from './api';
@@ -40,6 +46,7 @@ import { meterLabel } from './meters';
 import { useSession } from './session';
 import { MeterSelect } from './MeterSelect';
 import { PageTabs } from './PageTabs';
+import { SummaryCard, SummaryCards } from '../components/SummaryCards';
 import { SocialTariff } from './SocialTariff';
 import { CarCharging } from './CarCharging';
 import { SolarPanels } from './SolarPanels';
@@ -381,6 +388,65 @@ function ShiftLine({ option, shift }: { option: 'bi' | 'tri'; shift: Shift | nul
   );
 }
 
+/**
+ * The cards at the top of "Ofertas": what the contract costs a year, the best
+ * offer, the year's energy and the share in empty hours, each a link to the
+ * detail.
+ */
+function TariffsSummary({
+  currentCents,
+  contractLine,
+  best,
+  totalWh,
+  days,
+  split,
+}: {
+  currentCents: number;
+  contractLine: string;
+  best: OfferResult | null;
+  totalWh: number;
+  /** The days measured, when the year is extrapolated from fewer. */
+  days: number | null;
+  split: { empty: number; full: number; peak: number };
+}) {
+  const summary = texts.summary;
+  const pct = (wh: number) => Math.round((wh * 100) / Math.max(1, totalWh));
+  const saving = best !== null && best.savingCents > 0;
+  return (
+    <SummaryCards label={summary.label}>
+      <SummaryCard
+        icon="bill"
+        label={texts.currentTitle}
+        value={summary.perYear(formatWholeEuros(currentCents))}
+        detail={contractLine}
+        to="/tarifarios#contrato"
+      />
+      <SummaryCard
+        icon="tag"
+        label={saving ? summary.canSave : summary.best}
+        value={saving ? summary.perYear(formatWholeEuros(best.savingCents)) : summary.yours}
+        detail={saving ? summary.offer(best.offer.name, best.offer.supplier) : summary.noneCheaper}
+        tone={saving ? 'saving' : 'neutral'}
+        to="/tarifarios#ofertas"
+      />
+      <SummaryCard
+        icon="chart"
+        label={summary.usage}
+        value={formatKwh(totalWh, 0)}
+        detail={days === null ? summary.lastYear : summary.estimated(days)}
+        to="/consumo#consumo-grafico"
+      />
+      <SummaryCard
+        icon="night"
+        label={summary.empty}
+        value={`${pct(split.empty)} %`}
+        detail={summary.others(pct(split.full), pct(split.peak))}
+        to="/tarifarios/horas"
+      />
+    </SummaryCards>
+  );
+}
+
 /** The page's views: its tabs, each at its own address. */
 export type TariffsView = 'offers' | 'hours' | 'simulate';
 
@@ -521,6 +587,13 @@ function TariffsPage({ view }: { view: TariffsView }) {
     <div className="page-how">
       <HowItWorks>
         <ul className="hint caveats">
+          {view === 'offers' && usage && (
+            <li>
+              {usage.extrapolated
+                ? texts.extrapolated(usage.days)
+                : texts.fullYear(meterLabel(meter ?? '', devices, me.householdName))}
+            </li>
+          )}
           {texts.caveats.map((caveat) => (
             <li key={caveat}>{caveat}</li>
           ))}
@@ -585,32 +658,32 @@ function TariffsPage({ view }: { view: TariffsView }) {
     );
   }
 
+  const contractLine = [
+    tariff.supplier ?? texts.yourContract,
+    t.settings.tariff.options[tariff.option],
+    formatKva(tariff.powerVa),
+  ].join(' · ');
   return (
     <>
       {header}
+      {meterLine}
+      {!quarters && <p className="hint">{t.loading}</p>}
+      {quarters && !usage && <p>{texts.tooLittle}</p>}
+      {comparison && usage && split && (
+        <TariffsSummary
+          currentCents={comparison.currentCents}
+          contractLine={contractLine}
+          best={best ?? null}
+          totalWh={usage.totalWh}
+          days={usage.extrapolated ? usage.days : null}
+          split={split}
+        />
+      )}
       {comparison && (
-        <section className="card form">
-          {best && best.savingCents > 0 ? (
-            <p className="verdict success">
-              {texts.verdictBetter(
-                formatCents(best.savingCents),
-                best.offer.name,
-                best.offer.supplier,
-              )}
-            </p>
-          ) : (
-            <p className="verdict">{texts.verdictBest}</p>
-          )}
+        <section className="card form" id="contrato">
+          <h2>{texts.currentTitle}</h2>
           <div className="compare-current">
-            <h2>{texts.currentTitle}</h2>
-            <Amount cents={comparison.currentCents} />
-            <p>
-              {[
-                tariff.supplier ?? texts.yourContract,
-                t.settings.tariff.options[tariff.option],
-                formatKva(tariff.powerVa),
-              ].join(' · ')}
-            </p>
+            <p>{contractLine}</p>
             <PriceLine fixedPerDay={tariff.fixedPerDay} energyPrices={tariff.energy} />
             <p className="hint">{texts.currentHint}</p>
             <YearDetails
@@ -624,35 +697,11 @@ function TariffsPage({ view }: { view: TariffsView }) {
         </section>
       )}
 
-      <section className="card form">
-        <h2>{texts.usageTitle}</h2>
-        <MeterSelect energy={energy} label={texts.meter} />
-        {!quarters && <p className="hint">{t.loading}</p>}
-        {quarters && !usage && <p>{texts.tooLittle}</p>}
-        {usage && split && (
-          <>
-            <p className="big">{texts.perYear(formatKwh(usage.totalWh, 0))}</p>
-            <p className="hint">
-              {usage.extrapolated
-                ? texts.extrapolated(usage.days)
-                : texts.fullYear(meterLabel(meter ?? '', devices, me.householdName))}
-            </p>
-            <p className="hint">
-              {texts.split(
-                Math.round((split.empty * 100) / usage.totalWh),
-                Math.round((split.full * 100) / usage.totalWh),
-                Math.round((split.peak * 100) / usage.totalWh),
-              )}
-            </p>
-          </>
-        )}
-      </section>
-
       {offers === 'none' && <p className="error">{texts.noOffers}</p>}
 
       {comparison && (
         <>
-          <section className="card form">
+          <section className="card form" id="ofertas">
             <h2>{texts.offersTitle}</h2>
             <div className="filters">
               <label>

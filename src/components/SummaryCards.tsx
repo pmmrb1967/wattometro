@@ -23,10 +23,16 @@ const ICONS = {
     'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     'M12 12h.01',
   ],
+  // A price tag, as the menu's Tarifários
+  tag: ['M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', 'M7.5 7.5h.01'],
   // Lightning bolt
   bolt: ['M13 2 4 14h7l-1 8 9-12h-7z'],
   // A line with a spike
   peak: ['M2 18h5l3-12 4 16 3-8h5'],
+  // A plug crossed out: no power
+  outage: ['M9 2v5M15 2v5', 'M6 7h12v4a6 6 0 0 1-12 0z', 'M12 17v5', 'M3 3l18 18'],
+  // Sine wave, as the menu's Qualidade
+  wave: ['M2 12c2.5-7 5.5-7 8 0s5.5 7 8 0', 'M18 12c1-2.8 2-4 4-4'],
   // A day on a calendar with a mark
   unusual: ['M4 5h16v16H4z', 'M4 9h16', 'M8 3v4M16 3v4', 'M12 12v4M12 18.5h.01'],
 } as const;

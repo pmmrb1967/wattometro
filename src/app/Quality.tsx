@@ -25,6 +25,7 @@ import { complaintGrounds, type ComplaintGrounds } from '../domain/complaint';
 import { tariffOn } from '../domain/tariff';
 import voltageData from '../data/voltage.json';
 import { HowItWorks } from '../components/HowItWorks';
+import { SummaryCard, SummaryCards } from '../components/SummaryCards';
 import { InfoTip } from '../components/InfoTip';
 import { AddShellyLink } from './AddShellyLink';
 import { PlugWiringSection } from './PlugWiringSection';
@@ -91,7 +92,7 @@ function ZoneSection({
   }
 
   return (
-    <div className="form zone-field">
+    <div className="form zone-field" id="zona">
       <p className="print-only">
         {texts.zone.title}: {zone ? texts.zone.options[zone] : texts.outages.noZone}
       </p>
@@ -189,17 +190,16 @@ function OutagesSection({
   const summary = yearSummary(outages ?? [], year, zone);
   const compensation = outageCompensation(summary, contract.powerVa, contract.yearEnergyWh);
   return (
-    <section className="card">
+    <section className="card" id="falhas">
       <h2>{texts.outages.title(year)}</h2>
       {outages === null ? (
         <p className="hint">{t.loading}</p>
       ) : (
         <>
-          <ul className="facts">
-            <li>{texts.outages.long(summary.longCount, formatDuration(summary.longSeconds))}</li>
-            <li>{texts.outages.short(summary.shortCount)}</li>
-            {summary.excludedCount > 0 && <li>{texts.outages.excluded(summary.excludedCount)}</li>}
-          </ul>
+          {/* The counts are on the summary card; the ones left out are said here. */}
+          {summary.excludedCount > 0 && (
+            <p className="hint">{texts.outages.excluded(summary.excludedCount)}</p>
+          )}
           {zoneField}
           {zone && summary.standard ? (
             <>
@@ -212,9 +212,6 @@ function OutagesSection({
               </p>
               {summary.overCount && <p className="error">{texts.outages.overCount}</p>}
               {summary.overHours && <p className="error">{texts.outages.overHours}</p>}
-              {!summary.overCount && !summary.overHours && (
-                <p className="success">{texts.outages.within}</p>
-              )}
               {compensation && <CompensationLines compensation={compensation} />}
             </>
           ) : (
@@ -510,7 +507,12 @@ function ComplaintSection({
 }
 
 /** The page's conclusion first: outages against the zone, the voltage against the standard. */
-function QualityVerdict({
+/**
+ * The cards at the top of the page: the year's outages, the zone's standard,
+ * the voltage over the period chosen and, when there are grounds, the
+ * complaint, each a link to its section.
+ */
+function QualitySummary({
   data,
   outages,
   zone,
@@ -536,27 +538,70 @@ function QualityVerdict({
       ).filter((week) => !week.meetsBand || !week.meetsLimits).length,
     0,
   );
-  const verdict = texts.verdict;
+  const cards = texts.summary;
   return (
-    <section className="card">
-      <p className={over ? 'verdict error' : 'verdict'}>
-        {summary.standard
-          ? over
-            ? verdict.outagesOver(year)
-            : verdict.outagesWithin(year, summary.longCount, summary.shortCount)
-          : verdict.outages(year, summary.longCount, summary.shortCount)}
-      </p>
-      {data.intervals.length > 0 && (
-        <p className={failing > 0 ? 'verdict error' : 'verdict'}>
-          {failing > 0 ? verdict.voltageFails(weeks, failing) : verdict.voltageMeets(weeks)}
-        </p>
+    <SummaryCards label={cards.label}>
+      <SummaryCard
+        icon="outage"
+        label={cards.outages(year)}
+        value={cards.long(summary.longCount)}
+        detail={cards.outagesDetail(summary.shortCount, formatDuration(summary.longSeconds))}
+        tone={over ? 'attention' : 'neutral'}
+        to="/qualidade#falhas"
+      />
+      {zone && summary.standard ? (
+        <SummaryCard
+          icon="target"
+          label={cards.standard(zone)}
+          value={over ? cards.over : cards.within}
+          detail={
+            over
+              ? cards.overHint
+              : cards.withinHint(summary.standard.interruptions, summary.standard.hours)
+          }
+          tone={over ? 'attention' : 'neutral'}
+          to="/qualidade#falhas"
+        />
+      ) : (
+        <SummaryCard
+          icon="target"
+          label={cards.standardNoZone}
+          value={cards.noZone}
+          detail={cards.noZoneHint}
+          to="/qualidade#zona"
+        />
       )}
+      <SummaryCard
+        icon="wave"
+        label={cards.voltage(weeks)}
+        value={
+          data.intervals.length === 0
+            ? cards.voltageNoData
+            : failing > 0
+              ? cards.voltageFails(failing)
+              : cards.voltageMeets
+        }
+        detail={
+          data.intervals.length === 0
+            ? null
+            : failing > 0
+              ? cards.voltageFailsHint
+              : cards.voltageMeetsHint
+        }
+        tone={failing > 0 ? 'attention' : 'neutral'}
+        to="/qualidade#tensao"
+      />
       {(over || failing > 0) && (
-        <p className="hint">
-          <a href="#reclamar">{verdict.complain}</a>
-        </p>
+        <SummaryCard
+          icon="unusual"
+          label={cards.complain}
+          value={cards.complainValue}
+          detail={cards.complainHint}
+          tone="attention"
+          to="/qualidade#reclamar"
+        />
       )}
-    </section>
+    </SummaryCards>
   );
 }
 
@@ -573,7 +618,7 @@ function VoltageSection({
 }) {
   const [minMinutes, setMinMinutes] = useState(1);
   return (
-    <section className="card">
+    <section className="card" id="tensao">
       <h2>{texts.voltage.title}</h2>
       <p className="hint">
         {texts.voltage.limits(
@@ -774,7 +819,7 @@ export function Quality() {
         </section>
       ) : (
         <>
-          <QualityVerdict data={data} outages={outages} zone={zone} year={year} weeks={weeks} />
+          <QualitySummary data={data} outages={outages} zone={zone} year={year} weeks={weeks} />
           <OutagesSection
             outages={outages}
             zone={zone}

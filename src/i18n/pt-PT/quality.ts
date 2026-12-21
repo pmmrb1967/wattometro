@@ -4,17 +4,30 @@ import { type Band } from './shared';
 
 export const qualityTexts = {
   quality: {
-    verdict: {
-      outages: (year: number, long: number, short: number) =>
-        `Em ${year}: ${long} ${long === 1 ? 'corte longo' : 'cortes longos'} e ${short} ${short === 1 ? 'curto' : 'curtos'}. Indica a tua zona (no fim da página) para os comparar com o padrão.`,
-      outagesWithin: (year: number, long: number, short: number) =>
-        `Em ${year}: ${long} ${long === 1 ? 'corte longo' : 'cortes longos'} e ${short} ${short === 1 ? 'curto' : 'curtos'}, dentro do padrão da tua zona.`,
-      outagesOver: (year: number) =>
-        `Em ${year} os cortes já passam o padrão da tua zona: podes ter direito a compensação.`,
-      voltageMeets: (weeks: number) => `Tensão dentro da norma nas últimas ${weeks} semanas.`,
-      voltageFails: (weeks: number, failing: number) =>
-        `Tensão fora da norma em ${failing} das últimas ${weeks} semanas.`,
-      complain: 'Em "Reclamar", no fim da página, tens os passos e uma carta já com estes factos.',
+    summary: {
+      label: 'Resumo da qualidade da energia',
+      outages: (year: number) => `Falhas em ${year}`,
+      long: (count: number) => `${count} ${count === 1 ? 'longa' : 'longas'}`,
+      outagesDetail: (short: number, duration: string) =>
+        `${short} ${short === 1 ? 'breve' : 'breves'} · ${duration} sem luz nas longas`,
+      standard: (zone: string) => `Padrão da zona ${zone}`,
+      standardNoZone: 'Padrão da zona',
+      noZone: 'Sem zona',
+      noZoneHint: 'Escolhe-a para comparar',
+      within: 'Dentro',
+      withinHint: (count: number, hours: number) =>
+        `Até ${count} falhas longas e ${hours} h por ano`,
+      over: 'Ultrapassado',
+      overHint: 'Podes ter direito a compensação',
+      voltage: (weeks: number) => `Tensão (${weeks} semanas)`,
+      voltageNoData: 'Sem dados',
+      voltageMeets: 'Dentro da norma',
+      voltageMeetsHint: 'Pela norma NP EN 50160',
+      voltageFails: (failing: number) => `${failing} ${failing === 1 ? 'semana' : 'semanas'} fora`,
+      voltageFailsHint: 'Da norma NP EN 50160',
+      complain: 'Reclamar',
+      complainValue: 'Tens motivo',
+      complainHint: 'Os passos e uma carta já com estes factos',
     },
     wiring: {
       title: 'Ligação até às tomadas',
@@ -66,15 +79,11 @@ export const qualityTexts = {
     },
     outages: {
       title: (year: number) => `Falhas de energia em ${year}`,
-      long: (count: number, duration: string) =>
-        `Longas (mais de 3 min): ${count} ${count === 1 ? 'falha' : 'falhas'}, ${duration} no total`,
-      short: (count: number) => `Breves (até 3 min): ${count}`,
       excluded: (count: number) => `Não contadas por ti: ${count}`,
       standard: (zone: string, count: number, hours: number) =>
         `Padrão individual da zona ${zone}: até ${count} falhas longas e ${hours} h por ano.`,
       overCount: 'O número de falhas longas está acima do padrão.',
       overHours: 'A duração total das falhas longas está acima do padrão.',
-      within: 'Dentro do padrão até agora.',
       noZone: 'Escolhe a zona para comparar com o padrão.',
       compensation: {
         estimate: (amount: string) => `Compensação estimada até agora: cerca de ${amount}`,

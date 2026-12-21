@@ -19,6 +19,20 @@ export const tariffsTexts = {
     noData: 'Ainda não há consumos: importa o ficheiro da E-Redes ou instala o Shelly.',
     toSettings: 'Ir para Definições',
     usageTitle: 'O teu consumo',
+    summary: {
+      label: 'Resumo dos tarifários',
+      perYear: (euros: string) => `${euros}/ano`,
+      canSave: 'Podes poupar',
+      best: 'Melhor oferta',
+      yours: 'A tua',
+      offer: (offer: string, supplier: string) => `Com «${offer}» (${supplier})`,
+      noneCheaper: 'Nenhuma oferta é mais barata para o teu consumo',
+      usage: 'Consumo por ano',
+      lastYear: 'Últimos 12 meses medidos',
+      estimated: (days: number) => `Estimado a partir de ${days} dias`,
+      empty: 'Consumo em vazio',
+      others: (full: number, peak: number) => `Cheias ${full} % · ponta ${peak} %`,
+    },
     meter: 'Consumos de',
     eredesMeter: (house: string) => `${house} (E-Redes)`,
     houseMeter: (house: string) => `${house} (E-Redes + Shelly)`,
@@ -28,13 +42,8 @@ export const tariffsTexts = {
     fullYear: (meter: string) => `Os últimos 12 meses medidos (${meter}).`,
     extrapolated: (days: number) =>
       `Estimado a partir de ${days} dias: o inverno e o verão podem pesar de outra forma num ano inteiro.`,
-    split: (empty: number, full: number, peak: number) =>
-      `No ciclo diário: ${empty} % em vazio, ${full} % em cheias, ${peak} % em ponta.`,
     noOffers: 'Não consegui obter as ofertas da ERSE. Tenta mais tarde.',
     currentTitle: 'O teu contrato atual',
-    verdictBetter: (saving: string, offer: string, supplier: string) =>
-      `Podes poupar até ${saving} por ano com «${offer}» (${supplier}).`,
-    verdictBest: 'Já tens o tarifário mais barato para o teu consumo.',
     perYearUnit: '/ano',
     yourContract: 'O teu contrato',
     currentHint:
