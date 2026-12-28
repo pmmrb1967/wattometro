@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  decodePeaks,
-  offerFixedPerDay,
-  recommendTier,
-  SINGLE_PHASE,
-} from '../domain/contracted-power';
-import { offersFileSchema } from '../domain/erse';
+import { decodePeaks, recommendTier, SINGLE_PHASE } from '../domain/contracted-power';
 import { outagesFromBoots, VOLTAGE_LIMITS, voltageEpisodes } from '../domain/voltage';
 import { generateDemo, type DemoData } from './model';
 import { DEMO_ME, demoResponse, resetDemo } from './server';
@@ -77,13 +69,6 @@ describe('demo API, through the app calculations', () => {
       [5750, 'trips'],
     ]);
   }, 60_000); // A year of per-minute peaks: slow while the whole suite runs at once.
-
-  it('finds the demo tariff price in the ERSE offers', async () => {
-    const path = join(__dirname, '..', '..', 'public', 'data', 'erse-offers.json');
-    const offers = offersFileSchema.parse(JSON.parse(readFileSync(path, 'utf8'))).offers;
-    const { tariffs } = (await get('/v1/tariffs')) as { tariffs: never[] };
-    expect(offerFixedPerDay(offers, tariffs[0]!, 6900)?.fixedPerDay).toBe(365_900);
-  });
 
   it('has a long and a short outage, and an undervoltage episode', async () => {
     const { outages } = (await get(`/v1/outages?from=${from}&to=${NOW}`)) as {

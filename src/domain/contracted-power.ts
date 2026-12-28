@@ -10,10 +10,10 @@
  *
  * Ratios and seconds are not money or energy: plain numbers are fine here.
  */
+import networkPower from '../data/network-power.json';
 import powerTiers from '../data/power-tiers.json';
 import trip from '../data/power-trip.json';
 import type { Cents, MicroEuros } from '../lib/money';
-import { eurosToMicro } from '../lib/money';
 import {
   decodeSeconds,
   READINGS_1S_BYTES,
@@ -22,8 +22,7 @@ import {
 } from '../lib/readings-1s';
 import type { EpochSeconds } from '../lib/time';
 import { electricityCost } from './electricity-cost';
-import { powerKey, type CycleCode, type Offer } from './erse';
-import type { TariffInput, TariffOption } from './tariff';
+import type { TariffInput } from './tariff';
 
 export interface TripCurve {
   q: number;
@@ -302,41 +301,72 @@ export async function recommendTier(input: {
   return { recommendedVa, evaluations };
 }
 
-const CYCLE_CODES: Record<TariffOption, CycleCode> = { simple: '1', bi: '2', tri: '3' };
+/** ERSE's power prices for a year, µ€/day by tier in VA (docs/network-power.md). */
+interface NetworkPower {
+  validFrom: string;
+  accessPerDay: Record<string, MicroEuros | undefined>;
+  /** Tarifa social, up to 6,9 kVA. */
+  socialDiscountPerDay: Record<string, MicroEuros | undefined>;
+}
+const NETWORK_POWER: readonly NetworkPower[] = networkPower.years;
 
-/**
- * The fixed term at another tier, from an ERSE offer whose fixed term at the
- * current tier equals the contract's (same 4 decimals); offers of the
- * contract's supplier first. Null when no offer matches.
- */
-export function offerFixedPerDay(
-  offers: readonly Offer[],
-  tariff: TariffInput,
-  targetVa: number,
-): { fixedPerDay: MicroEuros; offer: Offer } | null {
-  const cycle = CYCLE_CODES[tariff.option];
-  const supplier = tariff.supplier?.trim().toLowerCase() ?? '';
-  const matches = offers.filter((offer) => {
-    const current = offer.prices[powerKey(tariff.powerVa)]?.[cycle]?.fixedPerDay;
-    const target = offer.prices[powerKey(targetVa)]?.[cycle]?.fixedPerDay;
-    return (
-      current !== undefined && target !== undefined && eurosToMicro(current) === tariff.fixedPerDay
-    );
-  });
-  const bySupplier = (offer: Offer) =>
-    supplier !== '' &&
-    (offer.supplier.toLowerCase().includes(supplier) ||
-      supplier.includes(offer.supplier.toLowerCase()));
-  const offer = matches.find(bySupplier) ?? matches[0];
-  const target = offer?.prices[powerKey(targetVa)]?.[cycle]?.fixedPerDay;
-  return offer && target !== undefined ? { fixedPerDay: eurosToMicro(target), offer } : null;
+/** The latest table in force on a Lisbon day. */
+function networkPowerOn(date: string): NetworkPower | null {
+  return NETWORK_POWER.filter((year) => year.validFrom <= date).at(-1) ?? null;
 }
 
-/** Fixed term of a year (365 days) with VAT, at a tier and price. */
-export function annualFixedCents(
+/** The contract's own social discount on the power term, in ERSE's proportion between the tiers. */
+function socialPowerAt(tariff: TariffInput, targetVa: number, network: NetworkPower | null) {
+  if (tariff.socialPowerPerDay === 0 || targetVa === tariff.powerVa || !network) {
+    return tariff.socialPowerPerDay;
+  }
+  const current = network.socialDiscountPerDay[tariff.powerVa];
+  const target = network.socialDiscountPerDay[targetVa];
+  // Above 6,9 kVA there is no tarifa social.
+  if (current === undefined || target === undefined) return 0;
+  return Math.round((tariff.socialPowerPerDay * target) / current);
+}
+
+/**
+ * The contract at another tier. Its power term is the price typed, or an
+ * estimate: today's price moved by the difference between the two tiers in the
+ * networks' access tariff (ERSE), as if the supplier's own part did not depend
+ * on the tier. Null when there is no such estimate.
+ */
+export function tariffAtTier(
   tariff: TariffInput,
-  powerVa: number,
-  fixedPerDay: MicroEuros,
-): Cents {
-  return electricityCost({}, 365, { ...tariff, powerVa, fixedPerDay }).powerCents;
+  targetVa: number,
+  date: string,
+  typedPerDay: MicroEuros | null = null,
+): TariffInput | null {
+  const network = networkPowerOn(date);
+  const current = network?.accessPerDay[tariff.powerVa];
+  const target = network?.accessPerDay[targetVa];
+  let fixedPerDay = typedPerDay;
+  if (fixedPerDay === null) {
+    if (current === undefined || target === undefined) return null;
+    fixedPerDay = tariff.fixedPerDay - current + target;
+    if (fixedPerDay < 0) return null;
+  }
+  return {
+    ...tariff,
+    powerVa: targetVa,
+    fixedPerDay,
+    socialPowerPerDay: socialPowerAt(tariff, targetVa, network),
+  };
+}
+
+/** Power term of a year (365 days), after the social discount, with VAT. */
+const annualPowerCents = (tariff: TariffInput): Cents =>
+  electricityCost({}, 365, tariff).powerCents;
+
+/** What another tier saves a year on the power term (negative: costs more); null without a price. */
+export function tierSavingCents(
+  tariff: TariffInput,
+  targetVa: number,
+  date: string,
+  typedPerDay: MicroEuros | null = null,
+): Cents | null {
+  const target = tariffAtTier(tariff, targetVa, date, typedPerDay);
+  return target && annualPowerCents(tariff) - annualPowerCents(target);
 }

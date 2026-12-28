@@ -10,15 +10,15 @@ import { CardTitle } from '../components/CardTitle';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  annualFixedCents,
   DEFAULT_MARGIN_PCT,
   periodPeak,
   decodePeaks,
   nearTripEpisodes,
-  offerFixedPerDay,
   samplesOf,
   recommendTier,
   SINGLE_PHASE,
+  tariffAtTier,
+  tierSavingCents,
   tripSeconds,
   tripThreshold,
   type NearTripEpisode,
@@ -26,7 +26,6 @@ import {
   type TierEvaluation,
 } from '../domain/contracted-power';
 import { addMonths } from '../domain/consumption';
-import type { Offer } from '../domain/erse';
 import {
   monthPeaks,
   seasonWarning,
@@ -45,13 +44,7 @@ import { formatCents, microToPtInput, parsePtPrice, type MicroEuros } from '../l
 import { formatLisbonDateTime, lisbonToday } from '../lib/time';
 import { formatKva, formatPower } from '../lib/units';
 import { InfoTip } from '../components/InfoTip';
-import {
-  fetchOffers,
-  fetchPeakRecords,
-  fetchPower,
-  fetchTariffs,
-  type Power as PowerData,
-} from './api';
+import { fetchPeakRecords, fetchPower, fetchTariffs, type Power as PowerData } from './api';
 import { useHouseholdEnergy } from './household-energy';
 import { useSession } from './session';
 
@@ -150,49 +143,15 @@ function tierResult(evaluation: TierEvaluation): string {
   }
 }
 
-/** The ERSE offers, for the fixed term at other tiers: null while loading, 'none' without them. */
-function useOffers(): Offer[] | null | 'none' {
-  const [offers, setOffers] = useState<Offer[] | null | 'none'>(null);
-  useEffect(() => {
-    let active = true;
-    void fetchOffers().then((file) => {
-      if (active) setOffers(file ? file.offers : 'none');
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return offers;
-}
-
-/** What a tier costs more (positive) or saves (negative) a year, by the ERSE price; null without one. */
-function tierDifference(offers: Offer[] | null | 'none', tariff: Tariff, tierVa: number) {
-  if (tierVa === tariff.powerVa) return 0;
-  if (offers === null || offers === 'none') return null;
-  const match = offerFixedPerDay(offers, tariff, tierVa);
-  if (!match) return null;
-  return (
-    annualFixedCents(tariff, tierVa, match.fixedPerDay) -
-    annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay)
-  );
-}
-
-function TierPerYear({
-  offers,
-  tariff,
-  tierVa,
-}: {
-  offers: Offer[] | null | 'none';
-  tariff: Tariff;
-  tierVa: number;
-}) {
+/** What a tier saves or costs more a year, estimated from the networks' tariff. */
+function TierPerYear({ tariff, tierVa }: { tariff: Tariff; tierVa: number }) {
   if (tierVa === tariff.powerVa) return <>{texts.tierCurrent}</>;
-  const difference = tierDifference(offers, tariff, tierVa);
-  if (difference === null) return <>{texts.tierNoPrice}</>;
-  return difference <= 0 ? (
-    <span className="success">{texts.tierSaves(formatCents(-difference))}</span>
+  const saving = tierSavingCents(tariff, tierVa, lisbonToday());
+  if (saving === null) return <>{texts.tierNoPrice}</>;
+  return saving >= 0 ? (
+    <span className="success">{texts.tierSaves(formatCents(saving))}</span>
   ) : (
-    <>{texts.tierCosts(formatCents(difference))}</>
+    <>{texts.tierCosts(formatCents(-saving))}</>
   );
 }
 
@@ -232,79 +191,50 @@ function VerdictRow({
   );
 }
 
-/**
- * What lowering to `targetVa` saves a year on the fixed term: with the price
- * typed, or else the ERSE offer's with the same fixed term as the contract.
- * `loading` while the offers come.
- */
-function savingOf(
-  tariff: Tariff,
-  targetVa: number,
-  offers: Offer[] | null | 'none',
-  typed: string,
-): {
-  loading: boolean;
-  match: ReturnType<typeof offerFixedPerDay>;
-  typedPrice: MicroEuros | null;
-  cents: number | null;
-} {
-  if (offers === null) return { loading: true, match: null, typedPrice: null, cents: null };
-  const match = offers === 'none' ? null : offerFixedPerDay(offers, tariff, targetVa);
-  const typedPrice: MicroEuros | null = typed.trim() === '' ? null : parsePtPrice(typed);
-  const price = typedPrice ?? match?.fixedPerDay ?? null;
-  const cents =
-    price === null
-      ? null
-      : annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay) -
-        annualFixedCents(tariff, targetVa, price);
-  return { loading: false, match, typedPrice, cents };
-}
+/** The price typed for the recommended tier; null while there is none. */
+const typedPrice = (typed: string): MicroEuros | null =>
+  typed.trim() === '' ? null : parsePtPrice(typed);
 
 function Saving({
   tariff,
   targetVa,
-  offers,
   typed,
   onType,
 }: {
   tariff: Tariff;
   targetVa: number;
-  offers: Offer[] | null | 'none';
   typed: string;
   onType: (typed: string) => void;
 }) {
   const verdict = texts.verdictLower(formatKva(tariff.powerVa), formatKva(targetVa));
-  const { loading, match, typedPrice, cents } = savingOf(tariff, targetVa, offers, typed);
-  if (loading) {
-    return <VerdictRow verdict={verdict} why={texts.verdictLowerWhy} />;
-  }
+  const today = lisbonToday();
+  const estimate = tariffAtTier(tariff, targetVa, today);
+  const price = typedPrice(typed);
+  const cents = price === null ? null : tierSavingCents(tariff, targetVa, today, price);
   return (
     <div className="form">
       <VerdictRow verdict={verdict} why={texts.verdictLowerWhy} />
       {tariff.powerVa > VAT_POWER_LIMIT_VA && targetVa <= VAT_POWER_LIMIT_VA && (
         <p className="hint">{texts.vatNote}</p>
       )}
-      {/* Without a price from the ERSE offers, the field is the only way to a saving: open. */}
-      <details className="adjust" open={!match}>
+      {/* Without an estimate, the field is the only way to a saving: open. */}
+      <details className="adjust" open={!estimate}>
         <summary>{texts.otherPrice}</summary>
-        {match && typedPrice === null && (
-          <p className="hint">{texts.priceFrom(match.offer.name, match.offer.supplier)}</p>
+        {price === null && (
+          <p className="hint">{estimate ? texts.priceFrom : texts.priceMissing}</p>
         )}
-        {!match && <p className="hint">{texts.priceMissing}</p>}
         <label>
           {texts.priceLabel(formatKva(targetVa))}
           <input
             inputMode="decimal"
             autoComplete="off"
             value={typed}
-            placeholder={match ? microToPtInput(match.fixedPerDay) : '0,0000'}
+            placeholder={estimate ? microToPtInput(estimate.fixedPerDay) : '0,0000'}
             onChange={(event) => onType(event.target.value)}
           />
         </label>
         {/* The answer next to the field typed in (the summary card follows it too). */}
-        {typedPrice !== null && cents !== null && (
-          <p className="success">{texts.typedSaving(formatCents(cents))}</p>
-        )}
+        {cents !== null && <p className="success">{texts.typedSaving(formatCents(cents))}</p>}
       </details>
     </div>
   );
@@ -365,7 +295,6 @@ function RecommendationSection({
   tariff,
   season,
   state,
-  offers,
   margin,
   onMargin,
   typed,
@@ -374,7 +303,6 @@ function RecommendationSection({
   season: SeasonWarning | null;
   tariff: Tariff | null;
   state: RecommendationState;
-  offers: Offer[] | null | 'none';
   margin: number;
   onMargin: (margin: number) => void;
   typed: string;
@@ -401,13 +329,7 @@ function RecommendationSection({
           {recommendedVa === null ? (
             <p className="error">{texts.tooHigh}</p>
           ) : !tariff ? null : recommendedVa < tariff.powerVa ? (
-            <Saving
-              tariff={tariff}
-              targetVa={recommendedVa}
-              offers={offers}
-              typed={typed}
-              onType={onType}
-            />
+            <Saving tariff={tariff} targetVa={recommendedVa} typed={typed} onType={onType} />
           ) : recommendedVa === tariff.powerVa ? (
             <VerdictRow
               verdict={texts.verdictSame(formatKva(tariff.powerVa))}
@@ -449,11 +371,7 @@ function RecommendationSection({
                         <td>{formatKva(evaluation.tierVa)}</td>
                         {tariff && (
                           <td>
-                            <TierPerYear
-                              offers={offers}
-                              tariff={tariff}
-                              tierVa={evaluation.tierVa}
-                            />
+                            <TierPerYear tariff={tariff} tierVa={evaluation.tierVa} />
                           </td>
                         )}
                         <td className={evaluation.status === 'trips' ? 'error' : undefined}>
@@ -893,7 +811,6 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
 
   // Worked out once for the summary cards and the sections of "Recomendação".
   const recommending = view === 'recommendation';
-  const offers = useOffers();
   const [margin, setMargin] = useState(DEFAULT_MARGIN_PCT);
   const [typed, setTyped] = useState('');
   const recommendation = useRecommendation(meter, from, now, margin, recommending);
@@ -901,7 +818,7 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
   const recommendedVa = recommendation.recommendation?.recommendedVa ?? null;
   const saving =
     tariff && recommendedVa !== null && recommendedVa < tariff.powerVa
-      ? savingOf(tariff, recommendedVa, offers, typed).cents
+      ? tierSavingCents(tariff, recommendedVa, lisbonToday(), typedPrice(typed))
       : null;
 
   const header = (
@@ -971,7 +888,6 @@ export function Power({ view = 'recommendation' }: { view?: PowerView }) {
             tariff={tariff}
             season={season}
             state={recommendation}
-            offers={offers}
             margin={margin}
             onMargin={setMargin}
             typed={typed}

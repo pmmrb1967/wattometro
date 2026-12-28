@@ -122,6 +122,7 @@ export const homeTexts = {
       powerLower: (power: string) => `Baixar a potência para ${power}`,
       powerHint: (current: string) =>
         `Hoje tens ${current}; nos últimos 90 dias nunca precisaste de mais.`,
+      powerEstimate: 'Estimativa com a tarifa de redes da ERSE.',
       powerRight: 'A potência contratada está certa',
       powerRightHint: 'Pelos picos ao segundo dos últimos 90 dias.',
       tariffBetter: (supplier: string) => `Mudar de tarifário (${supplier})`,

@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
 import {
+  tariffAtTier,
   tierBelow,
-  annualFixedCents,
+  tierSavingCents,
   decodePeaks,
   effectiveLimit,
   nearTripEpisodes,
-  offerFixedPerDay,
   recommendTier,
   samplesOf,
   simulateTier,
   SINGLE_PHASE,
   tripSeconds,
   tripThreshold,
+  TIERS_VA,
   type PeakMinute,
   type Sample,
 } from './contracted-power';
-import type { Offer } from './erse';
 import type { TariffInput } from './tariff';
 import { encodeSeconds } from '../lib/readings-1s';
 
@@ -206,51 +206,56 @@ describe('savings', () => {
     socialPowerPerDay: 0,
     socialFinancingPerKwh: 0,
   };
-  const offer = (id: string, supplier: string, at69: number, at575: number): Offer => ({
-    id,
-    supplier,
-    name: id,
-    segment: 'Dom',
-    supply: 'ELE',
-    durationMonths: 12,
-    validFrom: null,
-    validTo: null,
-    loyalty: false,
-    indexedPrices: false,
-    renewable: false,
-    restrictions: false,
-    requiredServices: false,
-    servicesPerYearWithVat: 0,
-    discounts: { fixedPerYear: 0, fixedTermPct: 0, energyPct: 0, energyPerKwh: 0 },
-    newClientDiscounts: { fixedPerYearWithVat: 0, fixedTermPct: 0, energyPct: 0, energyPerKwh: 0 },
-    payment: { directDebit: true, multibanco: true, cash: false },
-    billing: { electronic: true, paper: false },
-    links: {},
-    texts: {},
-    prices: {
-      '6.9': { '1': { fixedPerDay: at69, simple: 0.16 } },
-      '5.75': { '1': { fixedPerDay: at575, simple: 0.16 } },
-    },
-  });
-
-  it('takes the lower tier price from an ERSE offer with the same fixed term, supplier first', () => {
-    const offers = [
-      offer('X', 'Outro', 0.3436, 0.28),
-      offer('A', 'ACME', 0.3436, 0.29),
-      offer('B', 'ACME', 0.35, 0.2),
-    ];
-    expect(offerFixedPerDay(offers, tariff, 5750)).toMatchObject({
-      fixedPerDay: 290_000,
-      offer: { id: 'A' },
+  it("moves the contract's own price by the networks' tariff of each tier", () => {
+    // 2026: 343 600 − 286 400 = 57 200 less at 5,75; − 171 800 = 171 800 less at 3,45.
+    expect(tariffAtTier(tariff, 5750, '2026-12-28')).toMatchObject({
+      powerVa: 5750,
+      fixedPerDay: tariff.fixedPerDay - 57_200,
     });
-    expect(offerFixedPerDay(offers, { ...tariff, supplier: null }, 5750)?.offer.id).toBe('X');
-    expect(offerFixedPerDay(offers, { ...tariff, fixedPerDay: 300_000 }, 5750)).toBeNull();
+    expect(tariffAtTier(tariff, 3450, '2026-12-28')?.fixedPerDay).toBe(
+      tariff.fixedPerDay - 171_800,
+    );
+    // 2027: 323 600 − 161 800.
+    expect(tariffAtTier(tariff, 3450, '2027-01-01')?.fixedPerDay).toBe(
+      tariff.fixedPerDay - 161_800,
+    );
+    expect(tariffAtTier(tariff, 6900, '2026-12-28')).toEqual(tariff);
   });
 
-  it('a year of fixed term with VAT (23 %)', () => {
-    // 365 × 0,3436 = 125,414 € × 1,23 = 154,26 €; 365 × 0,29 = 105,85 € × 1,23 = 130,20 €.
-    expect(annualFixedCents(tariff, 6900, 343_600)).toBe(15_426);
-    expect(annualFixedCents(tariff, 5750, 290_000)).toBe(13_020);
+  it('has a price for every tier, in every year of the table', () => {
+    for (const date of ['2026-12-31', '2027-01-01']) {
+      for (const tier of TIERS_VA) {
+        expect(tariffAtTier({ ...tariff, fixedPerDay: 600_000 }, tier, date)).not.toBeNull();
+      }
+    }
+  });
+
+  it('gives no price rather than a negative one, or before the first table', () => {
+    expect(tariffAtTier({ ...tariff, fixedPerDay: 100_000 }, 3450, '2026-12-28')).toBeNull();
+    expect(tariffAtTier(tariff, 3450, '2025-12-31')).toBeNull();
+    // A typed price needs no table.
+    expect(tariffAtTier(tariff, 3450, '2025-12-31', 200_000)?.fixedPerDay).toBe(200_000);
+  });
+
+  it('lowers the social discount with the tier, and drops it above 6,9 kVA', () => {
+    const social = { ...tariff, fixedPerDay: 600_000, socialPowerPerDay: 216_600 };
+    expect(tariffAtTier(social, 3450, '2026-12-28')?.socialPowerPerDay).toBe(108_300);
+    expect(tariffAtTier(social, 5750, '2026-12-28')?.socialPowerPerDay).toBe(180_600);
+    expect(tariffAtTier(social, 10350, '2026-12-28')?.socialPowerPerDay).toBe(0);
+    // Also with a typed price.
+    expect(tariffAtTier(social, 3450, '2026-12-28', 400_000)?.socialPowerPerDay).toBe(108_300);
+  });
+
+  it('saves a year of the difference, with VAT (23 %)', () => {
+    // 365 × 0,1718 = 62,707 € × 1,23 = 77,13 €.
+    const plain = { ...tariff, fixedPerDay: 600_000 };
+    expect(Math.abs(tierSavingCents(plain, 3450, '2026-12-28')! - 7713)).toBeLessThanOrEqual(1);
+    // Tarifa social: 365 × (0,1718 − 0,1083) = 23,1775 € × 1,23 = 28,51 €.
+    const social = { ...plain, socialPowerPerDay: 216_600 };
+    expect(Math.abs(tierSavingCents(social, 3450, '2026-12-28')! - 2851)).toBeLessThanOrEqual(1);
+    // A higher tier costs more: negative.
+    expect(tierSavingCents(plain, 10350, '2026-12-28')).toBeLessThan(0);
+    expect(tierSavingCents(tariff, 3450, '2025-12-31')).toBeNull();
   });
 });
 

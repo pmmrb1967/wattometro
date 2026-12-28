@@ -81,11 +81,11 @@ export const powerTexts = {
     tooHigh: 'Os picos ultrapassam o escalão mais alto em baixa tensão normal (41,4 kVA).',
     typedSaving: (euros: string) =>
       `Com este preço poupas ${euros} por ano (termo de potência, com IVA).`,
-    priceFrom: (offer: string, supplier: string) =>
-      `Preço a usar no escalão recomendado tirado da oferta “${offer}” (${supplier}) do simulador da ERSE, que tem o mesmo termo de potência que o teu contrato.`,
+    priceFrom:
+      'O preço sugerido é uma estimativa: o do teu contrato menos a diferença entre os dois escalões na tarifa de redes da ERSE. O teu comercializador pode cobrar outro valor: se o souberes, escreve-o aqui.',
     priceLabel: (kva: string) => `Termo de potência a ${kva} (€/dia, sem IVA)`,
     priceMissing:
-      'Não encontrei nas ofertas da ERSE o teu preço atual. Escreve o preço do escalão recomendado (vê no site do teu comercializador) para calcular a poupança.',
+      'Não consigo estimar o preço deste escalão a partir do teu contrato. Escreve-o (vê no site do teu comercializador) para calcular a poupança.',
     vatNote:
       'Ao passar a 6,9 kVA ou menos, os primeiros 200 kWh por mês (300 em família numerosa) passam a ter IVA a 6 %: uma poupança extra, não incluída.',
     tiersTitle: 'Escalões simulados',
@@ -95,7 +95,7 @@ export const powerTexts = {
     tierCosts: (euros: string) => `custa mais ${euros}`,
     tierNoPrice: '—',
     perYearHint:
-      'Por ano: a diferença no termo de potência, com IVA, ao preço da oferta da ERSE com o mesmo termo de potência que o teu contrato.',
+      'Por ano: estimativa da diferença no termo de potência, com IVA, pela tarifa de redes da ERSE. Com tarifa social, já conta com o desconto de cada escalão.',
     change: {
       title: 'Como mudar de potência',
       steps: [

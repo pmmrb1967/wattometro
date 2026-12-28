@@ -4,10 +4,12 @@ import {
   DEFAULT_MARGIN_PCT,
   recommendTier,
   SINGLE_PHASE,
+  tierSavingCents,
   type PeakMinute,
 } from '../../domain/contracted-power';
 import type { Tariff } from '../../domain/tariff';
 import { VOLTAGE_LIMITS, voltageEpisodes, yearSummary, type Outage } from '../../domain/voltage';
+import { formatCents } from '../../lib/money';
 import { startOfLisbonDay } from '../../lib/time';
 import { formatKva } from '../../lib/units';
 import { GRID_TOOLS } from './grid-tools';
@@ -73,8 +75,10 @@ describe('recommend_contracted_power', () => {
     expect(result.recommended).toBe(formatKva(expected.recommendedVa!));
     expect(result.current).toBe('6,9\u00a0kVA');
     expect(result.comparedWithCurrent).toBe('lower');
-    // No ERSE offer matches the contract's fixed term: no saving claimed.
-    expect(result.powerTermSavingPerYear).toBeNull();
+    // The same estimate as the page's.
+    expect(result.powerTermSavingPerYear).toBe(
+      formatCents(tierSavingCents(tariff, expected.recommendedVa!, '2026-10-25')!),
+    );
     expect((result.tiers as unknown[]).length).toBe(expected.evaluations.length);
   });
 

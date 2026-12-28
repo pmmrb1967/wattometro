@@ -8,11 +8,10 @@
  */
 import { z } from 'zod';
 import {
-  annualFixedCents,
   DEFAULT_MARGIN_PCT,
-  offerFixedPerDay,
   recommendTier,
   SINGLE_PHASE,
+  tierSavingCents,
   type TierEvaluation,
 } from '../../domain/contracted-power';
 import { tariffOn } from '../../domain/tariff';
@@ -48,7 +47,7 @@ function tierText(evaluation: TierEvaluation) {
 const contractedPower = defineTool({
   name: 'recommend_contracted_power',
   description:
-    'As on the "Potência" page: from the Shelly\'s one-second peaks of the last 90 days, the lowest contracted power that would not have tripped (with a 10 % safety margin and the meter\'s trip curve), each tier checked, the current contract, and the yearly saving on the power term at the recommended tier (price from an ERSE offer matching the current one). Without a Shelly only the E-Redes quarter hours exist, which hide short peaks.',
+    'As on the "Potência" page: from the Shelly\'s one-second peaks of the last 90 days, the lowest contracted power that would not have tripped (with a 10 % safety margin and the meter\'s trip curve), each tier checked, the current contract, and the yearly saving on the power term at the recommended tier (an estimate: the price of the contract moved by the difference between the tiers in the ERSE network access tariff, with the tarifa social discount of each tier). Without a Shelly only the E-Redes quarter hours exist, which hide short peaks.',
   input: z.strictObject({}),
   async run(_input, context) {
     const facts = await context.power();
@@ -69,14 +68,8 @@ const contractedPower = defineTool({
     const recommendedVa = recommendation.recommendedVa;
     let saving: string | null = null;
     if (tariff && recommendedVa !== null && recommendedVa < tariff.powerVa) {
-      const offers = await context.offers();
-      const match = offers ? offerFixedPerDay(offers, tariff, recommendedVa) : null;
-      if (match) {
-        saving = formatCents(
-          annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay) -
-            annualFixedCents(tariff, recommendedVa, match.fixedPerDay),
-        );
-      }
+      const cents = tierSavingCents(tariff, recommendedVa, context.today);
+      if (cents !== null) saving = formatCents(cents);
     }
     return {
       meter: facts.meterName,

@@ -11,7 +11,7 @@ import { baseloadCost, nightlyBaseload, recentBaseload } from '../domain/baseloa
 import { annualUsage, compareOffers } from '../domain/compare';
 import { dynamicAdjust, profileEffect } from '../domain/indexed';
 import type { OmieFile } from '../domain/omie';
-import { annualFixedCents, offerFixedPerDay } from '../domain/contracted-power';
+import { tierSavingCents } from '../domain/contracted-power';
 import type { Offer } from '../domain/erse';
 import type { Tariff } from '../domain/tariff';
 import { t } from '../i18n/pt-PT';
@@ -30,18 +30,11 @@ interface PowerAction {
 }
 
 /** The recommended tier (Shelly only) and the yearly saving on the power term. */
-async function powerAction(tariff: Tariff, offers: readonly Offer[] | null) {
+async function powerAction(tariff: Tariff): Promise<PowerAction | null> {
   const recommendedVa = await recommendedTier();
   if (recommendedVa === null) return null;
-  let savingCents: Cents | null = null;
-  if (recommendedVa < tariff.powerVa && offers) {
-    const match = offerFixedPerDay(offers, tariff, recommendedVa);
-    if (match) {
-      savingCents =
-        annualFixedCents(tariff, tariff.powerVa, tariff.fixedPerDay) -
-        annualFixedCents(tariff, recommendedVa, match.fixedPerDay);
-    }
-  }
+  const savingCents =
+    recommendedVa < tariff.powerVa ? tierSavingCents(tariff, recommendedVa, lisbonToday()) : null;
   return { recommendedVa, savingCents };
 }
 
@@ -99,9 +92,9 @@ export function HomeActions({ energy }: { energy: HouseholdEnergy }) {
   }, []);
 
   useEffect(() => {
-    if (!tariff || offers === undefined) return;
+    if (!tariff) return;
     let active = true;
-    void powerAction(tariff, offers)
+    void powerAction(tariff)
       .catch(() => null)
       .then((result) => {
         if (active) setPower(result);
@@ -109,7 +102,7 @@ export function HomeActions({ energy }: { energy: HouseholdEnergy }) {
     return () => {
       active = false;
     };
-  }, [tariff, offers]);
+  }, [tariff]);
 
   const best = useMemo(() => {
     // Waits for the OMIE prices too, so the amount is the one "Tarifários" shows.
@@ -150,7 +143,11 @@ export function HomeActions({ energy }: { energy: HouseholdEnergy }) {
             to="/potencia"
             title={texts.powerLower(formatKva(power.recommendedVa))}
             value={power.savingCents === null ? '—' : texts.perYear(formatCents(power.savingCents))}
-            hint={texts.powerHint(formatKva(tariff.powerVa))}
+            hint={
+              power.savingCents === null
+                ? texts.powerHint(formatKva(tariff.powerVa))
+                : `${texts.powerHint(formatKva(tariff.powerVa))} ${texts.powerEstimate}`
+            }
             kind={power.savingCents === null ? undefined : 'saving'}
           />
         ) : (
