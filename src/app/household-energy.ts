@@ -35,6 +35,7 @@ import {
 import { loadQuarters, type Quarter } from './energy-cache';
 import { busiestMeter, HOUSE_METER, houseMeters } from './meters';
 import { useSession } from './session';
+import { withSocialUpdates } from './tariff-updates';
 
 const YEAR = 365 * 86_400;
 /** Months before the current one in the window. */
@@ -65,6 +66,8 @@ export interface HouseholdEnergy {
   /** Today's tariff; undefined while loading, null without one (or unavailable). */
   tariff: Tariff | null | undefined;
   tariffsFailed: boolean;
+  /** The tariffs after a change made on the page. */
+  replaceTariffs: (tariffs: Tariff[]) => void;
   meters: EnergyMeter[] | null;
   /** What can be chosen: the house (with E-Redes and a Shelly), then each meter. */
   choices: string[];
@@ -129,7 +132,9 @@ export function useHouseholdEnergy(): HouseholdEnergy {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      fetchTariffs(),
+      fetchTariffs().then(async (outcome) =>
+        outcome.ok ? { ...outcome, tariffs: await withSocialUpdates(outcome.tariffs) } : outcome,
+      ),
       fetchEnergyMeters(window.from, window.to),
       fetchDevices(),
       fetchNow(),
@@ -240,6 +245,7 @@ export function useHouseholdEnergy(): HouseholdEnergy {
     tariffs,
     tariff,
     tariffsFailed,
+    replaceTariffs: setTariffs,
     meters,
     choices,
     devices,

@@ -345,23 +345,38 @@ const INVOICE_FIELDS: [keyof InvoiceFields, string][] = [
 /**
  * The form's values after reading an invoice: what it states over what the
  * form had. Prices equal to the base tariff's keep its start date (nothing
- * changed); otherwise the invoice's first day is proposed.
+ * changed), unless the invoice shows that they started earlier; otherwise the
+ * day they start on the invoice is proposed.
  */
 function fromInvoice(base: Tariff | null, fill: InvoiceFill) {
-  const { fields } = fill;
+  const { fields, changed } = fill;
   const same =
     base !== null &&
     INVOICE_FIELDS.every(
       ([key]) =>
         fields[key] === undefined || JSON.stringify(fields[key]) === JSON.stringify(base[key]),
     );
+  const earlier =
+    same && changed && fields.validFrom !== undefined && fields.validFrom < base.validFrom;
+  const date = formatLocalDate(fields.validFrom ?? lisbonToday());
+  const dateNote = earlier
+    ? texts.invoice.earlier(date, formatLocalDate(base.validFrom))
+    : same
+      ? texts.invoice.same
+      : changed
+        ? texts.invoice.changedOn(date)
+        : texts.invoice.newFrom;
   const missing = INVOICE_FIELDS.filter(([key]) => fields[key] === undefined).map(
     ([, name]) => name,
   );
   return {
-    initial: { ...base, ...fields, validFrom: same ? base.validFrom : fields.validFrom },
+    initial: {
+      ...base,
+      ...fields,
+      validFrom: same && !earlier ? base.validFrom : fields.validFrom,
+    },
     notes: [
-      same ? texts.invoice.same : texts.invoice.newFrom,
+      dateNote,
       ...(missing.length > 0 ? [texts.invoice.missing(missing.join(', '))] : []),
       texts.invoice.notOnInvoice,
     ],

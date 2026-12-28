@@ -19,6 +19,7 @@ import { formatCents, type Cents } from '../lib/money';
 import { lisbonToday } from '../lib/time';
 import { formatKva, formatPower } from '../lib/units';
 import { fetchOffers, fetchOmie } from './api';
+import { OldOffersNotice } from './HomeNotices';
 import { lastYear, type HouseholdEnergy } from './household-energy';
 import { recommendedTier } from './power-tier';
 
@@ -75,13 +76,16 @@ export function HomeActions({ energy }: { energy: HouseholdEnergy }) {
   const { tariff, window, quarters: all } = energy;
   const quarters = useMemo(() => (all ? lastYear(all, window) : null), [all, window]);
   const [offers, setOffers] = useState<Offer[] | null | undefined>(undefined);
+  const [offersDate, setOffersDate] = useState<string | null>(null);
   const [power, setPower] = useState<PowerAction | null | undefined>(undefined);
   const [omie, setOmie] = useState<OmieFile | null | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
     void fetchOffers().then((file) => {
-      if (active) setOffers(file ? file.offers : null);
+      if (!active) return;
+      setOffers(file ? file.offers : null);
+      setOffersDate(file ? file.dataDate : null);
     });
     void fetchOmie().then((file) => {
       if (active) setOmie(file);
@@ -136,54 +140,59 @@ export function HomeActions({ energy }: { energy: HouseholdEnergy }) {
   if (!tariff || (!power && !best && !baseload)) return null;
 
   return (
-    <section className="actions" aria-label={texts.title}>
-      {power &&
-        (power.recommendedVa < tariff.powerVa ? (
+    <>
+      {offersDate !== null && <OldOffersNotice dataDate={offersDate} />}
+      <section className="actions" aria-label={texts.title}>
+        {power &&
+          (power.recommendedVa < tariff.powerVa ? (
+            <Action
+              to="/potencia"
+              title={texts.powerLower(formatKva(power.recommendedVa))}
+              value={
+                power.savingCents === null ? '—' : texts.perYear(formatCents(power.savingCents))
+              }
+              hint={
+                power.savingCents === null
+                  ? texts.powerHint(formatKva(tariff.powerVa))
+                  : `${texts.powerHint(formatKva(tariff.powerVa))} ${texts.powerEstimate}`
+              }
+              kind={power.savingCents === null ? undefined : 'saving'}
+            />
+          ) : (
+            <Action
+              to="/potencia"
+              title={texts.powerRight}
+              value={formatKva(tariff.powerVa)}
+              hint={texts.powerRightHint}
+            />
+          ))}
+        {best &&
+          (best.savingCents > 0 ? (
+            <Action
+              to="/tarifarios"
+              title={texts.tariffBetter(best.offer.supplier)}
+              value={texts.perYear(formatCents(best.savingCents))}
+              hint={texts.tariffHint}
+              kind="saving"
+            />
+          ) : (
+            <Action
+              to="/tarifarios"
+              title={texts.tariffBest}
+              value={texts.ok}
+              hint={texts.tariffBestHint}
+            />
+          ))}
+        {baseload && (
           <Action
-            to="/potencia"
-            title={texts.powerLower(formatKva(power.recommendedVa))}
-            value={power.savingCents === null ? '—' : texts.perYear(formatCents(power.savingCents))}
-            hint={
-              power.savingCents === null
-                ? texts.powerHint(formatKva(tariff.powerVa))
-                : `${texts.powerHint(formatKva(tariff.powerVa))} ${texts.powerEstimate}`
-            }
-            kind={power.savingCents === null ? undefined : 'saving'}
+            to="/consumo#consumo-base"
+            title={texts.baseload(formatPower(baseload.watts))}
+            value={texts.perYear(formatCents(baseload.cents))}
+            hint={texts.baseloadHint}
+            kind="cost"
           />
-        ) : (
-          <Action
-            to="/potencia"
-            title={texts.powerRight}
-            value={formatKva(tariff.powerVa)}
-            hint={texts.powerRightHint}
-          />
-        ))}
-      {best &&
-        (best.savingCents > 0 ? (
-          <Action
-            to="/tarifarios"
-            title={texts.tariffBetter(best.offer.supplier)}
-            value={texts.perYear(formatCents(best.savingCents))}
-            hint={texts.tariffHint}
-            kind="saving"
-          />
-        ) : (
-          <Action
-            to="/tarifarios"
-            title={texts.tariffBest}
-            value={texts.ok}
-            hint={texts.tariffBestHint}
-          />
-        ))}
-      {baseload && (
-        <Action
-          to="/consumo#consumo-base"
-          title={texts.baseload(formatPower(baseload.watts))}
-          value={texts.perYear(formatCents(baseload.cents))}
-          hint={texts.baseloadHint}
-          kind="cost"
-        />
-      )}
-    </section>
+        )}
+      </section>
+    </>
   );
 }

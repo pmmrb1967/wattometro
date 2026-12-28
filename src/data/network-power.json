@@ -2,9 +2,10 @@
   "source": "docs/network-power.md",
   "consulted": "2026-12-28",
   "region": "continente",
-  "years": [
+  "tables": [
     {
       "validFrom": "2026-01-01",
+      "file": "https://www.erse.pt/media/wfziq5t5/s_tarifas_net.xlsx",
       "accessPerDay": {
         "1150": 57300,
         "2300": 114500,
@@ -27,10 +28,12 @@
         "4600": 144400,
         "5750": 180600,
         "6900": 216600
-      }
+      },
+      "socialDiscountPerKwh": 46800
     },
     {
       "validFrom": "2027-01-01",
+      "file": "https://www.erse.pt/media/f2wnkhev/s_tarifas_net.xlsx",
       "accessPerDay": {
         "1150": 53900,
         "2300": 107900,
@@ -53,7 +56,8 @@
         "4600": 146700,
         "5750": 183400,
         "6900": 220100
-      }
+      },
+      "socialDiscountPerKwh": 49900
     }
   ]
 }

@@ -24,7 +24,7 @@ Exemplos com valores inventados.
 | `Taxa Exploração DGEG (DL-4/93)` | (sem explicação) `0,07` | taxa DGEG: o valor da linha, por fatura mensal |
 | `Imposto Especial Consumo` | `Isen. Imposto Especial Consumo` | IEC = 0 (isento); com preço, o preço |
 
-Sem linhas "Desc. Social", os descontos sociais ficam 0. O comercializador fica "Repsol"; a data de início, o primeiro dia da fatura, exceto se todos os preços forem iguais aos do tarifário atual (nesse caso fica a data dele).
+Sem linhas "Desc. Social", os descontos sociais ficam 0. O comercializador fica "Repsol"; a data de início, o primeiro dia da fatura, exceto se todos os preços forem iguais aos do tarifário atual (nesse caso fica a data dele, a não ser que a fatura mostre que começaram antes).
 
 **Não confirmado numa fatura real:** os nomes das linhas na bi-horária e na tri-horária. A app aceita `Energia Vazio`/`Energia Fora de Vazio` e `Energia Ponta`/`Energia Cheias`/`Energia Vazio` (os nomes dos períodos do leitor do Faturómetro); se não encontrar uma opção completa, deixa a opção e os preços da energia como estavam e di-lo.
 
@@ -32,6 +32,8 @@ Sem linhas "Desc. Social", os descontos sociais ficam 0. O comercializador fica 
 
 - Cada preço só é usado se `quantidade × preço` der o valor da linha (ao cêntimo).
 - As linhas têm de somar o "Total sem IVA"; senão nada é usado.
-- Uma linha com dois preços diferentes no mesmo período (mudança de preço a meio) não preenche o campo.
+- **Mudança de preço a meio da fatura:** cada linha traz os dias que cobre (`02/11 a 21/11`), e as linhas repetem-se por troço. Cada troço é lido à parte; ficam os preços do último, e a data de início é o dia em que começam. Troços com os mesmos preços contam como um só. Confirmado numa fatura real de novembro de 2026.
+- A taxa DGEG repartida por troços vem arredondada em cada um e já não soma o valor mensal: fica como estava no tarifário.
+- Duas linhas com preços diferentes nos mesmos dias não preenchem o campo.
 - Não vêm na fatura e ficam como estavam: o ciclo, os horários dos períodos e a família numerosa.
 - O utilizador revê o formulário e guarda; o servidor valida-o com zod, como quando é preenchido à mão.

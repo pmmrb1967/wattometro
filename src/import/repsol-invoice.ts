@@ -45,7 +45,15 @@ export type InvoiceProblem =
   | 'totalMismatch';
 
 export type InvoiceReading =
-  | { ok: true; fields: InvoiceFields; periodStart: string; periodEnd: string }
+  | {
+      ok: true;
+      /** The latest prices on the invoice; `validFrom` is the day they start on it. */
+      fields: InvoiceFields;
+      periodStart: string;
+      periodEnd: string;
+      /** The prices changed within the invoice, on `fields.validFrom`. */
+      changed: boolean;
+    }
   | { ok: false; problem: InvoiceProblem };
 
 interface Row {
@@ -88,6 +96,9 @@ const PRICED = /^([\d.]+(?:,\d+)?) (kWh|dias?|meses|mês) x (-?)(\d+(?:,\d+)?) �
 /** "31d/31d x (3,35 € x 1,00%)": a discount as a percentage of a line. */
 const PERCENT = /^\d+d\/\d+d x \(-?[\d.]+(?:,\d+)? € x (\d+(?:,\d+)?)%\)$/;
 
+/** "02/11 a 21/11": the days a line covers, without the year. */
+const DAYS = /^(\d{2})\/(\d{2}) a (\d{2})\/(\d{2})$/;
+
 interface Line {
   description: string;
   cents: Cents;
@@ -97,6 +108,9 @@ interface Line {
   /** Discount percentage, hundredths of a percent. */
   percentBp?: number;
   exempt?: boolean;
+  /** The days it covers, when printed ("02/11 a 21/11"). */
+  from?: string;
+  to?: string;
 }
 
 function readLines(page: PageText): { lines: Line[]; netCents: Cents | null } | null {
@@ -135,6 +149,12 @@ function readLines(page: PageText): { lines: Line[]; netCents: Cents | null } | 
         if (bp !== null) line.percentBp = bp;
       } else if (/^Isen\./.test(text)) {
         line.exempt = true;
+      } else {
+        const days = DAYS.exec(text);
+        if (days) {
+          line.from = `${days[2]}-${days[1]}`;
+          line.to = `${days[4]}-${days[3]}`;
+        }
       }
     }
     lines.push(line);
@@ -175,25 +195,9 @@ function optionOf(periods: ReadonlySet<BillingPeriod>): TariffOption | null {
   return null;
 }
 
-export function readRepsolInvoice(pages: readonly PageText[]): InvoiceReading {
-  const text = pages.flatMap((page) => page.items.map((item) => item.str)).join(' ');
-  const page = pages.find(
-    (candidate) =>
-      findItem(candidate, /^Período Faturação:/) &&
-      candidate.items.some((item) => /^Potência Contratada/.test(normalize(item.str))),
-  );
-  const read = page ? readLines(page) : null;
-  if (!/Repsol Portuguesa/.test(text) || !page || !read) return { ok: false, problem: 'notRepsol' };
-  const { lines, netCents } = read;
-  if (netCents === null || sumCents(lines.map((line) => line.cents)) !== netCents) {
-    return { ok: false, problem: 'totalMismatch' };
-  }
-
-  const period = /(\d{4}-\d{2}-\d{2}) ~ (\d{4}-\d{2}-\d{2})/.exec(
-    normalize(findItem(page, /^Período Faturação:/)?.str ?? ''),
-  );
-  if (!period?.[1] || !period[2]) return { ok: false, problem: 'notRepsol' };
-  const fields: InvoiceFields = { validFrom: period[1], supplier: 'Repsol' };
+/** What a set of lines states: a field only when they agree on it. */
+function readPrices(lines: Line[]): InvoiceFields {
+  const fields: InvoiceFields = {};
 
   const kva = lines
     .map((line) => /^Potência Contratada \((\d+)\.(\d{2}) kVA\)$/.exec(line.description))
@@ -256,9 +260,100 @@ export function readRepsolInvoice(pages: readonly PageText[]): InvoiceReading {
   const cav = onePrice(lines, /^Contribuição Audiovisual$/, 'mês');
   if (cav !== null) fields.cavPerMonth = cav;
 
-  // DGEG: no unit price printed, one fixed amount per monthly invoice.
-  const dgeg = lines.filter((line) => /^Taxa Exploração DGEG/.test(line.description));
-  if (dgeg.length === 1 && dgeg[0]) fields.dgegPerMonth = centsToMicro(dgeg[0].cents);
+  return fields;
+}
 
-  return { ok: true, fields, periodStart: period[1], periodEnd: period[2] };
+/**
+ * DGEG fee: no unit price printed, one fixed amount per monthly invoice. Shared
+ * between stretches of days, each part is rounded and they no longer add up to
+ * it: left out.
+ */
+function dgegPerMonth(lines: Line[]): InvoiceFields {
+  const [fee, ...others] = lines.filter((line) => /^Taxa Exploração DGEG/.test(line.description));
+  return fee && others.length === 0 ? { dgegPerMonth: centsToMicro(fee.cents) } : {};
+}
+
+/** "11-02" as a date of the invoice: of the year before when it comes after the period's end. */
+function dayOf(monthDay: string, periodEnd: string): string {
+  const year = Number(periodEnd.slice(0, 4));
+  const date = `${year}-${monthDay}`;
+  return date > periodEnd ? `${year - 1}-${monthDay}` : date;
+}
+
+/**
+ * The prices at the end of the invoice and the day they start on it. When they
+ * change within the period, the lines come once per stretch of days: each
+ * stretch is read on its own, and the last ones with equal prices are one.
+ */
+function latestPrices(
+  lines: Line[],
+  periodStart: string,
+  periodEnd: string,
+): { from: string; prices: InvoiceFields } {
+  // Adjustments of earlier invoices also have days: outside the period, not a stretch.
+  const starts = [
+    ...new Set(
+      lines.flatMap((line) =>
+        line.price !== undefined && line.from !== undefined ? [dayOf(line.from, periodEnd)] : [],
+      ),
+    ),
+  ]
+    .filter((day) => day > periodStart && day <= periodEnd)
+    .sort();
+  const on = (day: string) =>
+    readPrices(
+      lines.filter(
+        (line) =>
+          line.from === undefined ||
+          line.to === undefined ||
+          (dayOf(line.from, periodEnd) <= day && day <= dayOf(line.to, periodEnd)),
+      ),
+    );
+  const stretches = [periodStart, ...starts].map((from) => ({ from, prices: on(from) }));
+  let latest = stretches.pop()!;
+  const contract = ({ prices }: { prices: InvoiceFields }) =>
+    JSON.stringify([
+      prices.powerVa,
+      prices.option,
+      prices.energy,
+      prices.fixedPerDay,
+      prices.energyDiscountBp,
+      prices.socialEnergyPerKwh,
+      prices.socialPowerPerDay,
+      prices.socialFinancingPerKwh,
+      prices.iecPerKwh,
+    ]);
+  while (stretches.length > 0 && contract(stretches.at(-1)!) === contract(latest)) {
+    latest = { ...latest, from: stretches.pop()!.from };
+  }
+  return latest;
+}
+
+export function readRepsolInvoice(pages: readonly PageText[]): InvoiceReading {
+  const text = pages.flatMap((page) => page.items.map((item) => item.str)).join(' ');
+  const page = pages.find(
+    (candidate) =>
+      findItem(candidate, /^Período Faturação:/) &&
+      candidate.items.some((item) => /^Potência Contratada/.test(normalize(item.str))),
+  );
+  const read = page ? readLines(page) : null;
+  if (!/Repsol Portuguesa/.test(text) || !page || !read) return { ok: false, problem: 'notRepsol' };
+  const { lines, netCents } = read;
+  if (netCents === null || sumCents(lines.map((line) => line.cents)) !== netCents) {
+    return { ok: false, problem: 'totalMismatch' };
+  }
+
+  const period = /(\d{4}-\d{2}-\d{2}) ~ (\d{4}-\d{2}-\d{2})/.exec(
+    normalize(findItem(page, /^Período Faturação:/)?.str ?? ''),
+  );
+  if (!period?.[1] || !period[2]) return { ok: false, problem: 'notRepsol' };
+  const [, periodStart, periodEnd] = period;
+  const { from, prices } = latestPrices(lines, periodStart, periodEnd);
+  return {
+    ok: true,
+    fields: { validFrom: from, supplier: 'Repsol', ...prices, ...dgegPerMonth(lines) },
+    periodStart,
+    periodEnd,
+    changed: from !== periodStart,
+  };
 }

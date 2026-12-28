@@ -111,6 +111,22 @@ export const homeTexts = {
     status: 'Em construção',
     intro:
       'O Wattómetro vai ler o consumo do teu quadro elétrico (Shelly) e os dados da E-Redes para te dizer, em euros, onde podes poupar.',
+    /** Changes made by the app, and reference data that needs a look. */
+    notices: {
+      close: 'Fechar',
+      undo: 'Anular',
+      undoing: 'A anular…',
+      undoFailed: 'Não foi possível anular. Tenta outra vez.',
+      social: (year: string, power: [string, string], energy: [string, string]) =>
+        `Atualizámos os descontos da tarifa social no teu tarifário, com os valores da ERSE para ${year}: na potência, de ${power[0]} para ${power[1]} €/dia; na energia, de ${energy[0]} para ${energy[1]} €/kWh. Os outros preços ficaram iguais: confirma-os com a tua primeira fatura de ${year}.`,
+      prices: (year: string) =>
+        `Os preços da eletricidade costumam mudar em janeiro. Confirma o teu tarifário com a primeira fatura de ${year}.`,
+      toTariff: 'Ver o tarifário',
+      networkMissing: (year: string) =>
+        `Ainda faltam as tarifas de redes e os descontos sociais da ERSE para ${year}. A app volta a procurá-los todas as semanas; até lá, usa os do ano anterior.`,
+      oldOffers: (date: string) =>
+        `As ofertas da ERSE que a app usa são de ${date}. A atualização automática pode estar a falhar: os preços dos outros comercializadores podem já ter mudado.`,
+    },
     actions: {
       title: 'Onde podes poupar',
       noTariff: 'Indica o teu tarifário para veres, em euros, onde podes poupar.',

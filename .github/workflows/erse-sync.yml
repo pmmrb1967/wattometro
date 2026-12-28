@@ -1,5 +1,7 @@
-# Once a week, fetches the ERSE offers (pnpm erse:sync, docs/erse-data.md).
-# With a newer file, commits it to main and starts CI, which deploys it: a push
+# Once a week, fetches the ERSE offers (pnpm erse:sync, docs/erse-data.md) and
+# the regulated power prices (pnpm erse:network, docs/network-power.md). Each on
+# its own: one failing does not stop the other, but fails the run at the end.
+# With newer data, commits it to main and starts CI, which deploys it: a push
 # made with the workflow's own token does not start other workflows by itself.
 name: ERSE offers
 
@@ -23,19 +25,42 @@ jobs:
           node-version: 24
       - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm erse:sync
-      - name: Commit and deploy a newer file
+      - id: offers
+        run: pnpm erse:sync
+        continue-on-error: true
+      - id: network
+        run: pnpm erse:network
+        continue-on-error: true
+      - name: Commit and deploy newer data
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- public/data/erse-offers.json; then
+          # What a failed step may have left half written is not kept.
+          if [ "${{ steps.offers.outcome }}" != success ]; then git checkout -- public/data/erse-offers.json; fi
+          if [ "${{ steps.network.outcome }}" != success ]; then git checkout -- src/data/network-power.json; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          changed=false
+          if ! git diff --quiet -- public/data/erse-offers.json; then
+            source=$(node -p "require('./public/data/erse-offers.json').source")
+            git add public/data/erse-offers.json
+            git commit -m "chore(data): ERSE offers from ${source}"
+            changed=true
+          fi
+          if ! git diff --quiet -- src/data/network-power.json; then
+            from=$(node -p "require('./src/data/network-power.json').tables.at(-1).validFrom")
+            git add src/data/network-power.json
+            git commit -m "chore(data): ERSE power prices up to ${from}"
+            changed=true
+          fi
+          if [ "$changed" = false ]; then
             echo "Already up to date."
             exit 0
           fi
-          source=$(node -p "require('./public/data/erse-offers.json').source")
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/erse-offers.json
-          git commit -m "chore(data): ERSE offers from ${source}"
           git push
           gh workflow run ci.yml --ref main
+      - name: Both sources read?
+        if: steps.offers.outcome != 'success' || steps.network.outcome != 'success'
+        run: |
+          echo "::error::offers: ${{ steps.offers.outcome }}, network: ${{ steps.network.outcome }}"
+          exit 1

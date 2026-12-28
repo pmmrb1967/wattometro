@@ -23,6 +23,7 @@
     "user:create": "tsx scripts/create-user.ts",
     "db:backup": "tsx scripts/db-backup.ts",
     "erse:sync": "tsx scripts/erse-sync.ts",
+    "erse:network": "tsx scripts/erse-network.ts",
     "omie:sync": "tsx scripts/omie-sync.ts",
     "ml:backtest": "tsx scripts/ml-backtest.ts",
     "ml:anomalies": "tsx scripts/ml-anomalies.ts",

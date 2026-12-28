@@ -24,6 +24,7 @@ import { AnomalyCard } from './Anomalies';
 import { EredesHomeCard } from './EredesHomeCard';
 import { BillForecastCard } from './BillForecast';
 import { ActionValue, HomeActions } from './HomeActions';
+import { HomeNotices } from './HomeNotices';
 import { useHouseholdEnergy } from './household-energy';
 import { useSession } from './session';
 import { BackupReminder } from './BackupSection';
@@ -618,6 +619,7 @@ export function Home() {
             </>
           )}
           <BackupReminder />
+          <HomeNotices energy={energy} />
           <HomeActions energy={energy} />
           <div className="action-group">
             <BillForecastCard energy={energy} />

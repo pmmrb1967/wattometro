@@ -10,7 +10,6 @@
  *
  * Ratios and seconds are not money or energy: plain numbers are fine here.
  */
-import networkPower from '../data/network-power.json';
 import powerTiers from '../data/power-tiers.json';
 import trip from '../data/power-trip.json';
 import type { Cents, MicroEuros } from '../lib/money';
@@ -22,6 +21,7 @@ import {
 } from '../lib/readings-1s';
 import type { EpochSeconds } from '../lib/time';
 import { electricityCost } from './electricity-cost';
+import { networkPowerOn, type NetworkPower } from './network-power';
 import type { TariffInput } from './tariff';
 
 export interface TripCurve {
@@ -299,20 +299,6 @@ export async function recommendTier(input: {
     recommendedVa = tierVa;
   }
   return { recommendedVa, evaluations };
-}
-
-/** ERSE's power prices for a year, µ€/day by tier in VA (docs/network-power.md). */
-interface NetworkPower {
-  validFrom: string;
-  accessPerDay: Record<string, MicroEuros | undefined>;
-  /** Tarifa social, up to 6,9 kVA. */
-  socialDiscountPerDay: Record<string, MicroEuros | undefined>;
-}
-const NETWORK_POWER: readonly NetworkPower[] = networkPower.years;
-
-/** The latest table in force on a Lisbon day. */
-function networkPowerOn(date: string): NetworkPower | null {
-  return NETWORK_POWER.filter((year) => year.validFrom <= date).at(-1) ?? null;
 }
 
 /** The contract's own social discount on the power term, in ERSE's proportion between the tiers. */

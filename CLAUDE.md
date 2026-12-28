@@ -170,7 +170,7 @@ pnpm shelly:install      # instala/atualiza o script no Shelly de casa (SHELLY_H
 
 O painel do administrador (Definições → Servidor) aparece só aos emails do segredo `ADMIN_EMAILS` do Worker `api` (`docs/admin.md`); nunca pôr esses emails no repositório.
 
-`pnpm erse:sync` atualiza `public/data/erse-offers.json` com as ofertas da ERSE. Os `wrangler*.toml` fixam o `account_id` da conta Wattómetro: o login do wrangler nesta máquina vê várias contas. Num push ao `main`, o CI faz o deploy sozinho depois das verificações (migrações D1 → `api` → `app`), com o segredo `CLOUDFLARE_API_TOKEN` do repositório; os comandos acima ficam para deploys locais.
+`pnpm erse:sync` atualiza `public/data/erse-offers.json` com as ofertas da ERSE e `pnpm erse:network` atualiza `src/data/network-power.json` com as tarifas de redes e os descontos da tarifa social (`docs/network-power.md`); o workflow `erse-sync.yml` corre os dois todas as semanas. Os `wrangler*.toml` fixam o `account_id` da conta Wattómetro: o login do wrangler nesta máquina vê várias contas. Num push ao `main`, o CI faz o deploy sozinho depois das verificações (migrações D1 → `api` → `app`), com o segredo `CLOUDFLARE_API_TOKEN` do repositório; os comandos acima ficam para deploys locais.
 
 Antes de dar uma tarefa por concluída: `pnpm typecheck && pnpm lint && pnpm test` sem erros.
 

@@ -461,7 +461,11 @@ export const settingsTexts = {
           `Formulário preenchido com a fatura de ${from} a ${to}. Revê os valores e carrega em Guardar.`,
         same: 'Os preços da fatura são iguais aos do tarifário atual: não há nada a mudar.',
         newFrom:
-          'A data de início ficou a do começo da fatura. Se os preços mudaram antes, corrige-a.',
+          'A data de início ficou a do começo da fatura. Se os preços mudaram antes, lê também a fatura anterior: a app encontra lá o dia da mudança.',
+        changedOn: (date: string) =>
+          `Os preços mudaram a meio desta fatura: ficaram os mais recentes, em vigor desde ${date}.`,
+        earlier: (date: string, saved: string) =>
+          `Os preços são os do tarifário atual, mas esta fatura mostra que começaram a ${date}, e não a ${saved}. Guarda para corrigir; depois podes remover o tarifário de ${saved}, que fica repetido.`,
         missing: (fields: string) => `Não encontrados na fatura, ficaram como estavam: ${fields}.`,
         notOnInvoice:
           'O ciclo, os horários dos períodos e a família numerosa não vêm na fatura: ficaram como estavam.',

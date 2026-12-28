@@ -6,20 +6,21 @@ import type { PageText, TextItem } from '../pdf/text';
 import { readRepsolInvoice } from './repsol-invoice';
 
 /** A synthetic invoice page laid out as the real ones (docs/repsol-invoice.md): x per column. */
-function page(lines: string[][], net = '30,19€'): PageText {
+function page(lines: string[][], net = '30,19€', period = '2026-05-22 ~ 2026-06-21'): PageText {
   const items: TextItem[] = [];
   const add = (str: string, x: number, y: number) =>
     items.push({ str, x, y, width: 10, height: 8, fontName: 'f' });
   add('Repsol Portuguesa, Lda.', 10, 542);
-  add('Período Faturação: 2026-05-22 ~ 2026-06-21', 436, 75);
+  add(`Período Faturação: ${period}`, 436, 75);
   add('Descrição', 39, 154);
   add('Explicação de valores', 285, 154);
   add('Valor(€)', 423, 154);
-  lines.forEach(([description = '', explanation = '', value = ''], index) => {
+  lines.forEach(([description = '', explanation = '', value = '', days = ''], index) => {
     const y = 174 + index * 8;
     add(description, 53, y);
     if (explanation) add(explanation, 285, y);
     if (value) add(value, 433, y);
+    if (days) add(days, 234, y);
   });
   add('Total sem IVA', 41, 351);
   add(net, 432, 351);
@@ -56,6 +57,7 @@ describe('readRepsolInvoice', () => {
       ok: true,
       periodStart: '2026-05-22',
       periodEnd: '2026-06-21',
+      changed: false,
       fields: {
         validFrom: '2026-05-22',
         supplier: 'Repsol',
@@ -105,6 +107,59 @@ describe('readRepsolInvoice', () => {
     const reading = readRepsolInvoice([page(without, '46,05€')]);
     expect(reading.ok && reading.fields.socialEnergyPerKwh).toBe(0);
     expect(reading.ok && reading.fields.socialPowerPerDay).toBe(0);
+  });
+
+  /** One stretch of days: 50 kWh and 10 days at the given prices (invented). */
+  const stretch = (days: string, energy: string, amount: string, power: string, cost: string) => [
+    ['Energia Simples', `50 kWh x ${energy} €/kWh`, amount, days],
+    ['Desc. FE Energia Simples', `10d/10d x (${amount} € x 1,00%)`, '-0,08', days],
+    ['Potência Contratada (6.90 kVA)', `10 dias x ${power} €/dia`, cost, days],
+    ['Redes Potência Contratada', '10 dias x 0,300000 €/dia', '3,00', days],
+  ];
+
+  it('takes the latest prices and their first day when they change within the invoice', () => {
+    const lines = [
+      ...stretch('22/05 a 01/06', '0,160000', '8,00', '0,100000', '1,00'),
+      ...stretch('02/06 a 21/06', '0,170000', '8,50', '0,200000', '2,00'),
+      // One monthly fee, shared (and rounded) between the stretches: not used.
+      ['Taxa Exploração DGEG (DL-4/93)', '', '0,02', '22/05 a 01/06'],
+      ['Taxa Exploração DGEG (DL-4/93)', '', '0,05', '02/06 a 21/06'],
+    ];
+    // 8 − 0,08 + 1 + 3 + 8,50 − 0,08 + 2 + 3 + 0,07.
+    const reading = readRepsolInvoice([page(lines, '25,41€')]);
+    expect(reading.ok && reading.fields.dgegPerMonth).toBeUndefined();
+    expect(reading).toMatchObject({
+      ok: true,
+      changed: true,
+      periodStart: '2026-05-22',
+      fields: {
+        validFrom: '2026-06-02',
+        energy: { simple: 170_000 },
+        fixedPerDay: 500_000,
+      },
+    });
+  });
+
+  it('is no change when the lines are split with the same prices', () => {
+    const lines = [
+      ...stretch('22/05 a 01/06', '0,160000', '8,00', '0,100000', '1,00'),
+      ...stretch('02/06 a 21/06', '0,160000', '8,00', '0,100000', '1,00'),
+    ];
+    expect(readRepsolInvoice([page(lines, '23,84€')])).toMatchObject({
+      changed: false,
+      fields: { validFrom: '2026-05-22', energy: { simple: 160_000 }, fixedPerDay: 400_000 },
+    });
+  });
+
+  it('gives the days their year in an invoice over New Year', () => {
+    const lines = [
+      ...stretch('22/12 a 31/12', '0,160000', '8,00', '0,100000', '1,00'),
+      ...stretch('01/01 a 21/01', '0,170000', '8,50', '0,200000', '2,00'),
+    ];
+    expect(readRepsolInvoice([page(lines, '25,34€', '2026-12-22 ~ 2027-01-21')])).toMatchObject({
+      changed: true,
+      fields: { validFrom: '2027-01-01' },
+    });
   });
 });
 

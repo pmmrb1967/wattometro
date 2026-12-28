@@ -18,6 +18,8 @@ export interface InvoiceFill {
   fields: InvoiceFields;
   periodStart: string;
   periodEnd: string;
+  /** The prices changed within the invoice, on `fields.validFrom`. */
+  changed: boolean;
 }
 
 export function InvoiceImport({ onRead }: { onRead: (fill: InvoiceFill) => void }) {

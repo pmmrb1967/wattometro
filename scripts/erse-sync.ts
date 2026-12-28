@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { unzipSync } from 'fflate';
 import { z } from 'zod';
+import { fetchErse } from './erse/fetch';
 import { dataDateFromName, decodeCsv, isUpToDate, normalize, parseCsv } from './erse/normalize';
 
 const SETTINGS_URL = 'https://simuladorprecos.erse.pt/config/Settings.json';
@@ -20,14 +21,8 @@ const OUTPUT = resolve('public', 'data', 'erse-offers.json');
 
 const settingsSchema = z.object({ csvPath: z.string().url() });
 
-async function fetchOk(url: string): Promise<Response> {
-  const response = await fetch(url, { headers: { 'User-Agent': 'wattometro-erse-sync' } });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
-}
-
 async function main(): Promise<void> {
-  const settings = settingsSchema.parse(await (await fetchOk(SETTINGS_URL)).json());
+  const settings = settingsSchema.parse(await (await fetchErse(SETTINGS_URL)).json());
   const zipUrl = encodeURI(settings.csvPath);
   const zipName = decodeURIComponent(zipUrl.split('/').pop() ?? '');
   const dataDate = dataDateFromName(zipName);
@@ -45,7 +40,7 @@ async function main(): Promise<void> {
     }
   }
 
-  const files = unzipSync(new Uint8Array(await (await fetchOk(zipUrl)).arrayBuffer()));
+  const files = unzipSync(new Uint8Array(await (await fetchErse(zipUrl)).arrayBuffer()));
   // Paths in the ZIP use backslashes ("csv\\CondComerciais.csv").
   const byName = new Map(
     Object.entries(files).map(([path, data]) => [path.split(/[\\/]/).pop() ?? path, data]),
